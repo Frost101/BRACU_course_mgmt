@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import { computeComponentScore } from './component';
+import { adj, comp, item } from './fixtures';
+
+describe('computeComponentScore: sum', () => {
+  const component = comp('c', { weight: 10 });
+  const items = [
+    item('a', 'c', 10, { position: 0 }),
+    item('b', 'c', 10, { position: 1, published: false }),
+    item('bonus', 'c', 2, { position: 2, kind: 'bonus' }),
+    item('hidden-bonus', 'c', 5, { position: 3, kind: 'bonus', published: false }),
+  ];
+  const marks = { a: 8, b: 6, bonus: 1, 'hidden-bonus': 5 };
+
+  it('staff sees every item', () => {
+    const r = computeComponentScore({ component, items, marks, adjustments: [], audience: 'staff' });
+    expect(r.score).toBe(10); // 10 * (8 + 6 + 1 + 5) / 20 = 10
+    expect(r.possibleSoFar).toBe(10);
+    expect(r.items.map((i) => i.itemId)).toEqual(['a', 'b', 'bonus', 'hidden-bonus']);
+  });
+
+  it('student sees published items only', () => {
+    const r = computeComponentScore({ component, items, marks, adjustments: [], audience: 'student' });
+    expect(r.score).toBe(4.5); // 10 * (8 + 1) / 20
+    expect(r.possibleSoFar).toBe(5); // 10 * 10 / 20
+    expect(r.items.map((i) => i.itemId)).toEqual(['a', 'bonus']);
+  });
+
+  it('counts a blank mark as 0 but reports it as null', () => {
+    const r = computeComponentScore({ component, items, marks: { a: 5 }, adjustments: [], audience: 'student' });
+    expect(r.score).toBe(2.5);
+    expect(r.items.find((i) => i.itemId === 'bonus')?.score).toBeNull();
+    expect(r.items.find((i) => i.itemId === 'bonus')?.percent).toBeNull();
+    expect(r.items.find((i) => i.itemId === 'a')?.percent).toBe(50);
+  });
+
+  it('ignores marks of items that do not exist', () => {
+    const r = computeComponentScore({ component, items, marks: { a: 10, ghost: 99 }, adjustments: [], audience: 'staff' });
+    expect(r.score).toBe(5);
+  });
+
+  it('orders items by position, not by input order', () => {
+    const shuffled = [items[2], items[0], items[1]].flatMap((i) => (i ? [i] : []));
+    const r = computeComponentScore({ component, items: shuffled, marks, adjustments: [], audience: 'staff' });
+    expect(r.items.map((i) => i.itemId)).toEqual(['a', 'b', 'bonus']);
+  });
+});
+
+describe('computeComponentScore: average and best_n', () => {
+  it('averages score/max over all regular items', () => {
+    const component = comp('c', { aggregation: 'average', weight: 10 });
+    const items = [item('x', 'c', 10, { position: 0 }), item('y', 'c', 20, { position: 1 }), item('z', 'c', 5, { position: 2 })];
+    const staff = computeComponentScore({ component, items, marks: { x: 5, y: 20 }, adjustments: [], audience: 'staff' });
+    expect(staff.score).toBe(5); // 10 * (0.5 + 1 + 0) / 3
+    expect(staff.possibleSoFar).toBe(10);
+
+    const withHidden = items.map((i) => (i.id === 'y' ? { ...i, published: false } : i));
+    const student = computeComponentScore({ component, items: withHidden, marks: { x: 5, y: 20 }, adjustments: [], audience: 'student' });
+    expect(student.score).toBe(1.666667); // 10 * 0.5 / 3
+    expect(student.possibleSoFar).toBe(6.666667); // 10 * 2 / 3
+  });
+
+  it('takes the best N ratios and marks them as counted', () => {
+    const component = comp('c', { aggregation: 'best_n', bestN: 2, weight: 20 });
+    const items = [item('q1', 'c', 10, { position: 0 }), item('q2', 'c', 10, { position: 1 }), item('q3', 'c', 10, { position: 2 })];
+    const r = computeComponentScore({ component, items, marks: { q1: 5, q2: 9 }, adjustments: [], audience: 'staff' });
+    expect(r.score).toBe(14); // 20 * (0.9 + 0.5) / 2
+    expect(r.possibleSoFar).toBe(20);
+    expect(r.items.map((i) => [i.itemId, i.counted])).toEqual([
+      ['q1', true],
+      ['q2', true],
+      ['q3', false],
+    ]);
+  });
+
+  it('ranks by ratio, not by raw score', () => {
+    const component = comp('c', { aggregation: 'best_n', bestN: 1, weight: 10 });
+    const items = [item('big', 'c', 100, { position: 0 }), item('small', 'c', 10, { position: 1 })];
+    const r = computeComponentScore({ component, items, marks: { big: 50, small: 9 }, adjustments: [], audience: 'staff' });
+    expect(r.score).toBe(9);
+    expect(r.items.find((i) => i.itemId === 'small')?.counted).toBe(true);
+  });
+
+  it('uses k = min(N, visible items) and never clamps N to the item count', () => {
+    const component = comp('c', { aggregation: 'best_n', bestN: 3, weight: 15 });
+    const items = [item('q1', 'c', 20, { position: 0 }), item('q2', 'c', 20, { position: 1 })];
+    const r = computeComponentScore({ component, items, marks: { q1: 20, q2: 20 }, adjustments: [], audience: 'staff' });
+    expect(r.score).toBe(10); // 15 * 2 / 3
+    expect(r.possibleSoFar).toBe(10);
+
+    const one = items.map((i) => (i.id === 'q2' ? { ...i, published: false } : i));
+    const student = computeComponentScore({ component, items: one, marks: { q1: 10, q2: 20 }, adjustments: [], audience: 'student' });
+    expect(student.score).toBe(2.5); // 15 * 0.5 / 3
+    expect(student.possibleSoFar).toBe(5); // 15 * 1 / 3
+  });
+
+  it('treats a missing bestN as all regular items and a bestN below 1 as 1', () => {
+    const items = [item('a', 'c', 10, { position: 0 }), item('b', 'c', 10, { position: 1 })];
+    const marks = { a: 10, b: 0 };
+    const all = computeComponentScore({ component: comp('c', { aggregation: 'best_n', bestN: null, weight: 10 }), items, marks, adjustments: [], audience: 'staff' });
+    expect(all.score).toBe(5);
+    const one = computeComponentScore({ component: comp('c', { aggregation: 'best_n', bestN: 0, weight: 10 }), items, marks, adjustments: [], audience: 'staff' });
+    expect(one.score).toBe(10);
+  });
+
+  it('ignores bonus items outside sum components', () => {
+    const base = [item('a', 'c', 10, { position: 0 })];
+    const withBonus = [...base, item('bonus', 'c', 5, { position: 1, kind: 'bonus' })];
+    for (const aggregation of ['average', 'best_n'] as const) {
+      const component = comp('c', { aggregation, bestN: 1, weight: 10 });
+      const marks = { a: 5, bonus: 5 };
+      const plain = computeComponentScore({ component, items: base, marks, adjustments: [], audience: 'staff' });
+      const bonus = computeComponentScore({ component, items: withBonus, marks, adjustments: [], audience: 'staff' });
+      expect(bonus.score).toBe(plain.score);
+      expect(bonus.items.map((i) => i.itemId)).toEqual(['a']);
+    }
+  });
+});
+
+describe('computeComponentScore: empty components, caps, decimals, adjustments', () => {
+  it('scores 0 when there are no regular items or the maximum is 0', () => {
+    const empty = computeComponentScore({ component: comp('c'), items: [], marks: {}, adjustments: [], audience: 'staff' });
+    expect([empty.score, empty.possibleSoFar]).toEqual([0, 0]);
+
+    const bonusOnly = [item('bonus', 'c', 5, { kind: 'bonus' })];
+    const b = computeComponentScore({ component: comp('c'), items: bonusOnly, marks: { bonus: 5 }, adjustments: [], audience: 'staff' });
+    expect(b.score).toBe(0);
+
+    const zeroMax = [item('z', 'c', 0)];
+    for (const aggregation of ['sum', 'average', 'best_n'] as const) {
+      const r = computeComponentScore({ component: comp('c', { aggregation, bestN: 1 }), items: zeroMax, marks: { z: 0 }, adjustments: [], audience: 'staff' });
+      expect(r.score).toBe(0);
+      expect(r.possibleSoFar).toBe(0);
+    }
+  });
+
+  it('caps at the weight only when capAtWeight is on', () => {
+    const items = [item('a', 'c', 10, { position: 0 }), item('g', 'c', 5, { position: 1, kind: 'bonus' })];
+    const marks = { a: 10, g: 5 };
+    const capped = computeComponentScore({ component: comp('c', { weight: 10, capAtWeight: true }), items, marks, adjustments: [], audience: 'staff' });
+    expect(capped.score).toBe(10);
+    const open = computeComponentScore({ component: comp('c', { weight: 10, capAtWeight: false }), items, marks, adjustments: [], audience: 'staff' });
+    expect(open.score).toBe(15);
+  });
+
+  it('never goes below 0, with or without a cap', () => {
+    const items = [item('a', 'c', 10)];
+    for (const capAtWeight of [true, false]) {
+      const r = computeComponentScore({ component: comp('c', { capAtWeight }), items, marks: { a: 1 }, adjustments: [adj('x', -5, { componentId: 'c' })], audience: 'staff' });
+      expect(r.score).toBe(0);
+      expect(r.adjustment).toBe(-5);
+    }
+  });
+
+  it('rounds to decimals when set and cleans otherwise', () => {
+    const items = [item('a', 'c', 10, { position: 0 }), item('b', 'c', 10, { position: 1 })];
+    const marks = { a: 9, b: 8.5 };
+    const two = computeComponentScore({ component: comp('c', { weight: 5, decimals: 2 }), items, marks, adjustments: [], audience: 'staff' });
+    expect(two.score).toBe(4.38); // 5 * 17.5 / 20 = 4.375
+    const none = computeComponentScore({ component: comp('c', { weight: 5, decimals: null }), items, marks, adjustments: [], audience: 'staff' });
+    expect(none.score).toBe(4.375);
+    const zero = computeComponentScore({ component: comp('c', { weight: 5, decimals: 0 }), items, marks, adjustments: [], audience: 'staff' });
+    expect(zero.score).toBe(4);
+  });
+
+  it('adds only component adjustments that the audience can see', () => {
+    const items = [item('a', 'c', 10)];
+    const adjustments = [
+      adj('visible', 1, { componentId: 'c' }),
+      adj('hidden', 2, { componentId: 'c', visibleToStudent: false }),
+      adj('elsewhere', 4, { componentId: 'other' }),
+      adj('total', 8, { componentId: null }),
+    ];
+    const staff = computeComponentScore({ component: comp('c'), items, marks: { a: 5 }, adjustments, audience: 'staff' });
+    expect([staff.adjustment, staff.score]).toEqual([3, 8]);
+    const student = computeComponentScore({ component: comp('c'), items, marks: { a: 5 }, adjustments, audience: 'student' });
+    expect([student.adjustment, student.score]).toEqual([1, 6]);
+  });
+
+  it('applies the cap after adjustments', () => {
+    const r = computeComponentScore({
+      component: comp('c', { weight: 10 }),
+      items: [item('a', 'c', 10)],
+      marks: { a: 9 },
+      adjustments: [adj('x', 3, { componentId: 'c' })],
+      audience: 'staff',
+    });
+    expect(r.score).toBe(10);
+  });
+});

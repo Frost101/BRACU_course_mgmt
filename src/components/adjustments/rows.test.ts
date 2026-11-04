@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { buildAdjustmentRows } from './rows';
+
+const quiz = { id: 'q', name: 'Quiz', weight: 15, aggregation: 'sum' as const, bestN: null, capAtWeight: true, decimals: null, position: 0 };
+const items = [{ id: 'i1', componentId: 'q', name: 'Quiz 1', maxMarks: 10, kind: 'regular' as const, published: true, position: 0 }];
+const students = [
+  { enrollmentId: 'e1', studentCode: '21301001', name: 'Test One', status: 'active' as const },
+  { enrollmentId: 'e2', studentCode: '21301002', name: 'Test Two', status: 'withdrawn' as const },
+];
+
+describe('buildAdjustmentRows', () => {
+  it('shows the applied change only when the component cap reduces it', () => {
+    const rows = buildAdjustmentRows({
+      students,
+      components: [quiz],
+      items,
+      marks: [
+        { itemId: 'i1', enrollmentId: 'e1', score: 9 },
+        { itemId: 'i1', enrollmentId: 'e2', score: 5 },
+      ],
+      adjustments: [
+        { id: 'a1', enrollmentId: 'e1', componentId: 'q', points: 3, visibleToStudent: true, reason: 'Bonus', integrityCaseId: null, createdAt: 2000 },
+        { id: 'a2', enrollmentId: 'e2', componentId: 'q', points: 2, visibleToStudent: false, reason: 'Fine', integrityCaseId: null, createdAt: 1000 },
+        { id: 'a3', enrollmentId: 'e1', componentId: null, points: 1, visibleToStudent: true, reason: 'Total', integrityCaseId: 'k1', createdAt: 500 },
+      ],
+      timezone: 'Asia/Dhaka',
+    });
+    expect(rows.map((row) => row.id)).toEqual(['a1', 'a2', 'a3']);
+    // 9/10 of 15 is 13.5, so +3 only adds 1.5.
+    expect(rows[0]).toMatchObject({ applied: 1.5, targetLabel: 'Quiz', withdrawn: false });
+    expect(rows[1]).toMatchObject({ applied: null, withdrawn: true });
+    expect(rows[2]).toMatchObject({ applied: null, targetLabel: 'Course total', caseId: 'k1' });
+  });
+});

@@ -1,0 +1,43 @@
+/* Print pages always use the light theme, also when the app is in dark mode on screen. */
+.print-sheet[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #ffffff;
+  --canvas-subtle: #f6f8fb;
+  --surface: #ffffff;
+  --surface-2: #f1f5fa;
+  --line: #e3e8ef;
+  --line-strong: #cbd5e1;
+  --fg: #0b0f14;
+  --fg-muted: #5b6675;
+  --fg-faint: #8a94a3;
+  --primary: #2563c0;
+  --primary-hover: #1c4f9c;
+  --primary-ink: #1c4f9c;
+  --primary-soft: #eef4fc;
+  --on-primary: #ffffff;
+  --accent: #2e8b57;
+  --accent-strong: #23724a;
+  --accent-ink: #1c5b3b;
+  --accent-soft: #ecf8f1;
+  --on-accent: #ffffff;
+  --danger: #c93c3c;
+  --danger-soft: #fdecec;
+  --warning: #b7791f;
+  --warning-soft: #fdf6e7;
+  --ring: #2563c0;
+}
+
+@page {
+  size: A4;
+  margin: 14mm 12mm;
+}
+
+@media print {
+  .print-sheet {
+    min-height: 0 !important;
+  }
+  .print-page {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+}

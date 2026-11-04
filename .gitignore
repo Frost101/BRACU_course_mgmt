@@ -1,0 +1,39 @@
+# dependencies and local tooling
+node_modules/
+.tools/
+.npm-cache/
+
+# next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# local database and data files
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# spreadsheets may contain real student data
+*.xlsx
+*.xls
+*.csv
+
+# env files (keep the example)
+.env
+.env.*
+!.env.example
+
+# test output
+test-artifacts/
+coverage/
+
+# misc
+.DS_Store
+.vercel
+npm-debug.log*
+
+# extra dev build folders (NEXT_DIST_DIR)
+.next-*/
