@@ -15,12 +15,12 @@ import { authSessions, passwordResets, rateLimits, staff, students } from '@/lib
 import { runBatch, type Stmt } from '@/lib/db/writes';
 import { appLink, emailLinksEnabled, isEmailConfigured, sendMail } from '@/lib/email/mailer';
 import { resetLink } from '@/lib/email/templates';
-import { getEnv } from '@/lib/env';
 import { newId } from '@/lib/ids';
 import { fail, ok, type ActionResult } from '@/lib/result';
 import { routes } from '@/lib/routes';
 import { isValidEmail, normalizeEmail, normalizeStudentCode } from '@/lib/students';
 import { fieldErrorsOf } from '@/server/action-kit';
+import { loadBranding } from '@/server/services/email-templates';
 
 export type AuthFormState = {
   error?: string;
@@ -275,7 +275,7 @@ async function sendResetEmail(userType: UserType, email: string): Promise<void> 
     ]);
     const link = appLink(userType === 'staff' ? routes.staffReset(token) : routes.reset(token));
     if (link === null) return;
-    const content = resetLink({ institutionName: getEnv().institutionName, name: account.name, link, minutes: RESET_TOKEN_TTL_MS / MINUTE_MS });
+    const content = resetLink({ branding: await loadBranding(), name: account.name, link, minutes: RESET_TOKEN_TTL_MS / MINUTE_MS });
     await sendMail({ to: email, ...content, studentId: account.studentId }, { courseId: null, kind: 'reset' });
     await audit({
       courseId: null,

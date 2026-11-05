@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { verifyPassword } from '@/lib/auth/password';
 import { addCourse, addStudent, pointAppAtDb, restoreApp, snapshotEnv } from '@/lib/auth/test-kit';
-import { auditLog, authSessions, emailLog, enrollments, students } from '@/lib/db/schema';
+import { appSettings, auditLog, authSessions, emailLog, enrollments, students } from '@/lib/db/schema';
 import { newId } from '@/lib/ids';
 import { createTestDb, type TestDb } from '@/test/db';
 import { issueStudentPasswords, sendCredentialsEmails, CredentialsError } from './credentials';
@@ -43,6 +43,7 @@ describe('credentials service', () => {
     mail.sendMail.mockResolvedValue({});
     mail.close.mockReset();
     await testDb.db.delete(emailLog);
+    await testDb.db.delete(appSettings);
     await testDb.db.delete(auditLog);
     await testDb.db.delete(authSessions);
     await testDb.db.delete(enrollments);
@@ -169,6 +170,36 @@ describe('credentials service', () => {
       expect(results[0]).toMatchObject({ ok: false });
       expect(results[0]?.error).toMatch(/APP_URL/);
       expect(mail.sendMail).not.toHaveBeenCalled();
+    });
+
+    it('sends the default wording with the new banner and footer when nothing is customized', async () => {
+      const { course, issued } = await issue(['one@example.test']);
+      await sendCredentialsEmails(course.id, issued, { staffId: null });
+      const sent = mail.sendMail.mock.calls[0]?.[0];
+      expect(sent?.subject).toBe('Your CSE220 section 1 portal login');
+      expect(String(sent?.text)).toContain('Sent from Course Portal.');
+      expect(String(sent?.html)).not.toMatch(/BRAC|University/);
+    });
+
+    it('uses the saved credentials template and keeps the login block and password', async () => {
+      await testDb.db.insert(appSettings).values({
+        key: 'email_templates',
+        updatedAt: new Date(),
+        value: { footer: 'Custom footer.', credentials: { subject: 'Login for {student_id}', body: 'Hello {first_name}\n\nOpen {link}' } },
+      });
+      const { course, issued } = await issue(['one@example.test', 'two@example.test']);
+      const results = await sendCredentialsEmails(course.id, issued, { staffId: null });
+      expect(results.map((r) => r.ok)).toEqual([true, true]);
+      expect(mail.sendMail).toHaveBeenCalledTimes(2);
+      const first = mail.sendMail.mock.calls[0]?.[0];
+      expect(first?.subject).toBe('Login for 24300100');
+      expect(String(first?.text)).toContain('Hello Student');
+      expect(String(first?.text)).toContain('Open https://portal.example.test/');
+      expect(String(first?.text)).toContain(`Password: ${issued[0]?.password ?? 'missing'}`);
+      expect(String(first?.text)).toContain('Custom footer.');
+      expect(String(first?.text)).not.toContain('Open the portal:');
+      const logs = await testDb.db.select().from(emailLog);
+      expect(logs.some((l) => l.subject.includes(issued[0]?.password ?? 'missing'))).toBe(false);
     });
 
     it('sends one email per student with an address and reports the others', async () => {

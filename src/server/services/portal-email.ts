@@ -15,7 +15,7 @@ import type { SendRow } from '@/lib/validation/portal';
 export const NO_LINKS = 'Email links are not set up. Set APP_URL.';
 
 /** What a batch send needs to know about one enrollment. */
-export type Recipient = { enrollmentId: string; studentId: string; name: string; email: string | null; status: 'active' | 'withdrawn' };
+export type Recipient = { enrollmentId: string; studentId: string; studentCode: string; name: string; email: string | null; status: 'active' | 'withdrawn' };
 
 /** Null when emails can go out, otherwise a short reason. */
 export function sendingBlocker(): string | null {

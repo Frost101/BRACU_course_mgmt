@@ -1,0 +1,189 @@
+// Client-safe and pure: no env, no db. One render function serves both sending and the editor
+// preview, so the preview is exactly what students get.
+import { layout, type Block, type EmailContent } from '@/lib/email/templates';
+import { fmt } from '@/lib/format';
+import {
+  BLOCK_NAMES,
+  BUTTON_LABELS,
+  DEFAULT_TEMPLATES,
+  effectiveTemplate,
+  normalizeBody,
+  ownLinePlaceholder,
+  resolveBranding,
+  safetyNetFor,
+  type EmailTemplates,
+  type TemplateKind,
+} from './model';
+
+export type CourseInfo = { code: string; title: string; section: string; semester: string };
+
+type Common = {
+  name: string;
+  studentCode: string;
+  course: CourseInfo;
+  /** The course faculty name. */
+  facultyName: string;
+  link: string;
+};
+
+export type AttendanceRemark = { percent: number | null; remark: string | null; attended: number | null; held: number | null };
+
+export type StudentEmailData =
+  | (Common & { kind: 'credentials'; email: string | null; password: string })
+  | (Common & { kind: 'marks'; itemName: string; score: number | null; max: number; classAverage: number | null })
+  | (Common & {
+      kind: 'report';
+      attendance: AttendanceRemark | null;
+      marks: Array<{ item: string; score: number | null; max: number }>;
+    })
+  | (Common & { kind: 'attendance'; percent: number | null; threshold: number; canStillMiss: number | null });
+
+/** "CSE220 section 1": the label every student email uses for the course. */
+export function courseLabelOf(course: { code: string; section: string }): string {
+  return `${course.code} section ${course.section}`;
+}
+
+function markText(score: number | null, max: number): string {
+  return score === null ? 'Not entered' : `${fmt(score)} out of ${fmt(max)}`;
+}
+
+function canMissText(canStillMiss: number | null): string {
+  if (canStillMiss === null) return '';
+  if (canStillMiss < 0) return 'Even if you attend every remaining class, you may stay below the limit. Please talk to me.';
+  return `You can miss ${canStillMiss} more ${canStillMiss === 1 ? 'class' : 'classes'} and still reach it.`;
+}
+
+function valuesOf(data: StudentEmailData): Map<string, string> {
+  const values = new Map<string, string>([
+    ['name', data.name],
+    ['first_name', data.name.trim().split(/\s+/)[0] ?? ''],
+    ['student_id', data.studentCode],
+    ['course', courseLabelOf(data.course)],
+    ['course_code', data.course.code],
+    ['course_title', data.course.title],
+    ['section', data.course.section],
+    ['semester', data.course.semester],
+    ['teacher', data.facultyName],
+    ['link', data.link],
+  ]);
+  if (data.kind === 'marks') {
+    values.set('item', data.itemName);
+    values.set('mark', markText(data.score, data.max));
+    values.set('max', fmt(data.max));
+    values.set('average', data.classAverage === null ? '' : `${fmt(data.classAverage)} out of ${fmt(data.max)}`);
+  }
+  if (data.kind === 'attendance') {
+    values.set('percent', data.percent === null ? 'below the limit' : `${fmt(data.percent, 1)}%`);
+    values.set('threshold', `${fmt(data.threshold)}%`);
+    values.set('can_miss', canMissText(data.canStillMiss));
+  }
+  return values;
+}
+
+function detailsOf(data: StudentEmailData): Block[] {
+  switch (data.kind) {
+    case 'credentials': {
+      const rows = [{ label: 'Student ID', value: data.studentCode }];
+      if (data.email !== null) rows.push({ label: 'Email', value: data.email });
+      return [
+        { kind: 'lines', rows },
+        { kind: 'code', label: 'Password', value: data.password },
+      ];
+    }
+    case 'marks': {
+      const rows = [
+        { label: 'Item', value: data.itemName },
+        { label: 'Your mark', value: markText(data.score, data.max) },
+      ];
+      if (data.classAverage !== null) rows.push({ label: 'Class average', value: `${fmt(data.classAverage)} out of ${fmt(data.max)}` });
+      return [{ kind: 'lines', rows }];
+    }
+    case 'report': {
+      const blocks: Block[] = [];
+      if (data.attendance !== null) {
+        const a = data.attendance;
+        const rows = [{ label: 'Attendance', value: a.percent === null ? 'Not available' : `${fmt(a.percent, 1)}%` }];
+        if (a.remark) rows.push({ label: 'Remark', value: a.remark });
+        if (a.attended !== null && a.held !== null) rows.push({ label: 'Classes', value: `${fmt(a.attended)} of ${fmt(a.held)}` });
+        blocks.push({ kind: 'lines', rows });
+      }
+      if (data.marks.length > 0) {
+        blocks.push({ kind: 'table', head: ['Item', 'Mark'], rows: data.marks.map((m) => [m.item, markText(m.score, m.max)]) });
+      } else {
+        blocks.push({ kind: 'p', text: 'No marks are published yet.' });
+      }
+      return blocks;
+    }
+    case 'attendance':
+      return [
+        {
+          kind: 'lines',
+          rows: [
+            { label: 'Attendance', value: data.percent === null ? 'Not available' : `${fmt(data.percent, 1)}%` },
+            { label: 'Required', value: `${fmt(data.threshold)}%` },
+          ],
+        },
+      ];
+  }
+}
+
+/** Replaces known {placeholders} with plain text. Unknown ones stay as written. Block names become empty. */
+function substitute(text: string, values: ReadonlyMap<string, string>): string {
+  return text.replace(/\{([A-Za-z0-9_]+)\}/g, (match, key: string) => {
+    const value = values.get(key);
+    if (value !== undefined) return value;
+    return BLOCK_NAMES.has(key) ? '' : match;
+  });
+}
+
+/**
+ * Turns a body into blocks. Blank lines separate paragraphs, single line breaks stay. A line that is
+ * only {details} or {button} becomes that block. A line that is empty after substitution is dropped,
+ * and so is a paragraph left empty.
+ */
+function bodyBlocks(body: string, values: ReadonlyMap<string, string>, details: Block[], button: Block): Block[] {
+  const blocks: Block[] = [];
+  let current: string[] = [];
+  const flush = () => {
+    const text = current.join('\n').trim();
+    if (text !== '') blocks.push({ kind: 'p', text });
+    current = [];
+  };
+  for (const line of normalizeBody(body).split('\n')) {
+    if (line.trim() === '') {
+      flush();
+      continue;
+    }
+    const own = ownLinePlaceholder(line);
+    if (own === 'details') {
+      flush();
+      blocks.push(...details);
+    } else if (own === 'button') {
+      flush();
+      blocks.push(button);
+    } else {
+      const text = substitute(line, values);
+      if (text.trim() !== '') current.push(text);
+    }
+  }
+  flush();
+  return blocks;
+}
+
+/** Builds one student email. Pass the templates the teacher saved, or {} for the defaults. */
+export function renderStudentEmail(data: StudentEmailData, templates: EmailTemplates = {}): EmailContent {
+  const kind: TemplateKind = data.kind;
+  const template = effectiveTemplate(kind, templates);
+  const values = valuesOf(data);
+  const details = detailsOf(data);
+  const button: Block = { kind: 'button', label: BUTTON_LABELS[kind], href: data.link };
+
+  let subject = substitute(template.subject, values).replace(/[\r\n]+/g, ' ').trim();
+  if (subject === '') subject = substitute(DEFAULT_TEMPLATES[kind].subject, values).trim();
+
+  const blocks = bodyBlocks(template.body, values, details, button);
+  const net = safetyNetFor(kind, template.body);
+  if (net.details) blocks.push(...details);
+  if (net.button) blocks.push(button);
+  return layout(resolveBranding(templates), subject, blocks);
+}

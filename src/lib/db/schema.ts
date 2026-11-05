@@ -177,6 +177,8 @@ export const adjustments = sqliteTable(
     componentId: text('component_id').references(() => components.id),
     points: real('points').notNull(),
     reason: text('reason').notNull(),
+    // YYYY-MM-DD chosen by the teacher. Null on rows made before this column existed: show created_at instead.
+    date: text('date'),
     visibleToStudent: integer('visible_to_student', { mode: 'boolean' }).notNull().default(true),
     integrityCaseId: text('integrity_case_id').references(() => integrityCases.id),
     createdAt: createdAt(),

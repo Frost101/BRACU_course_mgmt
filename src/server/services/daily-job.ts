@@ -18,6 +18,7 @@ import {
   LAST_CRON_KEY,
   setAppSetting,
 } from './backup';
+import { loadBranding } from './email-templates';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Most mail servers refuse attachments above about 25 MB. */
@@ -71,7 +72,7 @@ async function sendWeeklyBackup(now: number): Promise<Pick<DailyResult, 'backupS
 
   const date = todayISO(getEnv().timezone, now);
   const filename = fullBackupFilename(date);
-  const content = backupTemplate({ institutionName: getEnv().institutionName, date, filename });
+  const content = backupTemplate({ branding: await loadBranding(), date, filename });
   const messages: OutgoingMessage[] = owners.map((owner) => ({
     to: owner.email,
     ...content,

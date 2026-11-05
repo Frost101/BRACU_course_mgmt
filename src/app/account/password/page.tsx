@@ -5,7 +5,6 @@ import { SignOutButton } from '@/components/auth/sign-out-buttons';
 import { BrandMark } from '@/components/shell/brand-mark';
 import { ThemeToggle } from '@/components/shell/theme-toggle';
 import { requireSignedIn } from '@/lib/auth/guards';
-import { getEnv } from '@/lib/env';
 import { routes } from '@/lib/routes';
 
 export const metadata: Metadata = { title: 'Change password' };
@@ -20,7 +19,7 @@ export default async function AccountPasswordPage() {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas-subtle px-4 py-6 sm:px-8">
       <div className="mx-auto flex w-full max-w-5xl items-center justify-between">
-        <BrandMark subtitle={getEnv().institutionName} />
+        <BrandMark />
         <ThemeToggle />
       </div>
       <div className="flex flex-1 items-center justify-center py-8 sm:py-12">

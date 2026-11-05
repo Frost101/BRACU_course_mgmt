@@ -593,3 +593,12 @@ Parallel rules: typecheck with `npx tsc --noEmit --incremental false` and look o
 - A student sees only their own data and published items (unit test and smoke test).
 - Fresh clone to working deployment with only the README steps.
 - Usable at 360 px; dark mode readable; no layout shift on load.
+
+## 14. Changes after launch (2026-11-05)
+- Attendance import: `/courses/:id/attendance/import` pastes the old sheet (header row with `Lec-N` and `(dd/mm)` dates, student ID column, codes). Pure planner in `components/attendance/import-plan.ts`, action `importAttendance` (keeps marks already in the portal unless told to replace).
+- Lec numbers follow the dates: labels of the form `Lec-N` are renumbered in date order whenever classes are created or a date changes (`lecLabels` in `components/attendance/schedule.ts`). Other labels are left alone.
+- Take page: pick any date ("Open class"); edit a class from the take view; "New class" on the grid page. Past classes with no records show "Not marked".
+- Bonus entries have a `date` (migration `0001_adjustment_date`); older rows fall back to the creation day in `APP_TIMEZONE` inside `loadCourseBundle`.
+- Student portal: "taught by" (course `facultyName`) on the home page and cards; a class-by-class calendar and list (`components/portal-view/class-by-class.tsx`) with Not marked, Not taken yet and Upcoming states.
+- Editable email templates (Settings, Email templates): stored in `app_settings` key `email_templates`, rendered by `lib/email-templates/render.ts` for both sending and preview. Emails no longer name the institution; `INSTITUTION_NAME` is used on printouts and exports only. The brand under "Course Portal" no longer shows the institution.
+- Tests: `src/test/setup.ts` clears database, mail and app settings before every test file, so tests never reach a real database whatever the shell exports.

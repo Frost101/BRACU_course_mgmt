@@ -46,6 +46,7 @@ export const routes = {
   attendanceTake: (courseId: string, sessionId?: string) =>
     withQuery(`${course(courseId)}/attendance/take`, { session: sessionId }),
   attendanceGrid: (courseId: string) => `${course(courseId)}/attendance/grid`,
+  attendanceImport: (courseId: string) => `${course(courseId)}/attendance/import`,
   assessments: (courseId: string) => `${course(courseId)}/assessments`,
   marks: (courseId: string, componentId?: string) => withQuery(`${course(courseId)}/marks`, { component: componentId }),
   adjustments: (courseId: string) => `${course(courseId)}/adjustments`,
@@ -58,6 +59,7 @@ export const routes = {
   accountSettings: () => '/settings',
   settingsStaff: () => '/settings/staff',
   settingsBackup: () => '/settings/backup',
+  settingsEmails: () => '/settings/emails',
   settingsActivity: () => '/settings/activity',
 
   // Print views

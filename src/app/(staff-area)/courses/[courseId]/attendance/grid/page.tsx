@@ -1,9 +1,12 @@
 import { CalendarX } from 'lucide-react';
 import { GridView } from '@/components/attendance/grid-view';
+import { NewClassButton } from '@/components/attendance/new-class-button';
 import { ButtonLink } from '@/components/ui/button-link';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { requireCourseAccess } from '@/lib/auth/guards';
+import { todayISO } from '@/lib/dates';
+import { getEnv } from '@/lib/env';
 import { routes } from '@/lib/routes';
 import { loadCourseBundle } from '@/server/queries/course-bundle';
 
@@ -39,9 +42,18 @@ export default async function AttendanceGridPage({
         title="Attendance grid"
         description="Every student and every counted class on one sheet."
         actions={
-          <ButtonLink variant="secondary" href={routes.attendance(courseId)}>
-            Back to classes
-          </ButtonLink>
+          <>
+            {access.readOnly ? null : (
+              <NewClassButton
+                courseId={courseId}
+                today={todayISO(getEnv().timezone)}
+                sessions={bundle.sessions.map((s) => ({ id: s.id, date: s.date, label: s.label, position: s.position }))}
+              />
+            )}
+            <ButtonLink variant="secondary" href={routes.attendance(courseId)}>
+              Back to classes
+            </ButtonLink>
+          </>
         }
       />
       {sessions.length === 0 ? (

@@ -3,6 +3,8 @@ import { isISODate } from '@/lib/dates';
 
 export const MAX_BATCH_CHANGES = 2000;
 export const MAX_SCHEDULE_CLASSES = 120;
+export const MAX_IMPORT_COLUMNS = 150;
+export const MAX_IMPORT_CELLS = 30000;
 
 const id = z.string().min(1).max(64);
 const isoDate = z.string().refine(isISODate, 'Enter a valid date.');
@@ -42,7 +44,34 @@ export const saveAttendanceBatchSchema = z.object({
     .max(MAX_BATCH_CHANGES),
 });
 
+export const importAttendanceSchema = z
+  .object({
+    courseId: id,
+    overwrite: z.boolean(),
+    columns: z
+      .array(
+        z.object({
+          // Null creates a class; an id adds the marks to that class (its date and label are not changed).
+          sessionId: id.nullable(),
+          date: isoDate,
+          label,
+          cells: z
+            .array(z.object({ enrollmentId: id, statusKey: z.string().min(1).max(32) }))
+            .max(MAX_IMPORT_CELLS, `Import ${MAX_IMPORT_CELLS} marks or fewer at a time.`),
+        }),
+      )
+      .min(1, 'Choose at least one class to import.')
+      .max(MAX_IMPORT_COLUMNS, `Import ${MAX_IMPORT_COLUMNS} classes or fewer at a time.`),
+  })
+  .superRefine((value, ctx) => {
+    const total = value.columns.reduce((sum, column) => sum + column.cells.length, 0);
+    if (total > MAX_IMPORT_CELLS) {
+      ctx.addIssue({ code: 'custom', path: ['columns'], message: `Import ${MAX_IMPORT_CELLS} marks or fewer at a time.` });
+    }
+  });
+
 export type CreateSessionInput = z.input<typeof createSessionSchema>;
 export type UpdateSessionInput = z.input<typeof updateSessionSchema>;
 export type GenerateScheduleInput = z.input<typeof generateScheduleSchema>;
 export type AttendanceChange = z.input<typeof saveAttendanceBatchSchema>['changes'][number];
+export type ImportAttendanceInput = z.input<typeof importAttendanceSchema>;

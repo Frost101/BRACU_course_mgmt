@@ -5,12 +5,8 @@ import { audit, auditStmt } from '@/lib/audit';
 import { getDb } from '@/lib/db';
 import { adjustments, enrollments, items, students } from '@/lib/db/schema';
 import { runBatch } from '@/lib/db/writes';
+import { renderStudentEmail, type CourseInfo } from '@/lib/email-templates/render';
 import { getEnv } from '@/lib/env';
-import {
-  attendanceWarning as attendanceWarningTemplate,
-  marks as marksTemplate,
-  report as reportTemplate,
-} from '@/lib/email/templates';
 import { fail, ok } from '@/lib/result';
 import {
   makeAdjustmentsVisibleSchema,
@@ -28,20 +24,21 @@ import { computeBundle, loadCourseBundle, type CourseBundle } from '@/server/que
 import { buildStudentView, MIN_MARKS_FOR_AVERAGE } from '@/server/queries/student-view';
 import { assertCourseRefs } from '@/server/scope';
 import { saveCourseSettingsSection } from '@/server/services/course-settings';
+import { loadEmailTemplates } from '@/server/services/email-templates';
 import { issueStudentPasswords, sendCredentialsEmails, CredentialsError } from '@/server/services/credentials';
 import { countRows, deliver, portalLink, sendingBlocker, type Recipient } from '@/server/services/portal-email';
 
 const NOT_FOUND = 'Not found.';
 
-function courseLabelOf(course: { code: string; section: string }): string {
-  return `${course.code} section ${course.section}`;
+function courseInfoOf(course: CourseInfo): CourseInfo {
+  return { code: course.code, title: course.title, section: course.section, semester: course.semester };
 }
 
 function recipientsOf(bundle: CourseBundle): Map<string, Recipient> {
   return new Map(
     bundle.students.map((s) => [
       s.enrollmentId,
-      { enrollmentId: s.enrollmentId, studentId: s.studentId, name: s.name, email: s.email, status: s.status },
+      { enrollmentId: s.enrollmentId, studentId: s.studentId, studentCode: s.studentCode, name: s.name, email: s.email, status: s.status },
     ]),
   );
 }
@@ -213,21 +210,25 @@ export const sendMarksBatch = courseAction(
     const classAverage =
       bundle.settings.portal.showClassAverage && stat !== undefined && stat.count >= MIN_MARKS_FOR_AVERAGE ? stat.avg : null;
     const scores = new Map(bundle.marks.filter((m) => m.itemId === item.id).map((m) => [m.enrollmentId, m.score]));
-    const institutionName = getEnv().institutionName;
-    const courseLabel = courseLabelOf(bundle.course);
+    const course = courseInfoOf(bundle.course);
+    const templates = await loadEmailTemplates();
 
     const results = await deliver(input.courseId, 'marks', input.enrollmentIds, recipientsOf(bundle), (recipient) =>
-      marksTemplate({
-        institutionName,
-        name: recipient.name,
-        courseLabel,
-        facultyName: bundle.course.facultyName,
-        itemName: item.name,
-        score: scores.get(recipient.enrollmentId) ?? null,
-        max: item.maxMarks,
-        classAverage,
-        link,
-      }),
+      renderStudentEmail(
+        {
+          kind: 'marks',
+          name: recipient.name,
+          studentCode: recipient.studentCode,
+          course,
+          facultyName: bundle.course.facultyName,
+          itemName: item.name,
+          score: scores.get(recipient.enrollmentId) ?? null,
+          max: item.maxMarks,
+          classAverage,
+          link,
+        },
+        templates,
+      ),
     );
     await audit({
       courseId: input.courseId,
@@ -251,32 +252,36 @@ export const sendReportBatch = courseAction(
     if (blocker !== null || link === null) return fail(blocker ?? 'Email links are not set up. Set APP_URL.');
 
     const bundle = await loadCourseBundle(input.courseId);
-    const institutionName = getEnv().institutionName;
-    const courseLabel = courseLabelOf(bundle.course);
+    const course = courseInfoOf(bundle.course);
+    const templates = await loadEmailTemplates();
 
     const results = await deliver(input.courseId, 'report', input.enrollmentIds, recipientsOf(bundle), (recipient) => {
       // Only what the student portal would show this student goes into the email.
-      const view = buildStudentView(bundle, recipient.enrollmentId, { institutionName });
+      const view = buildStudentView(bundle, recipient.enrollmentId, { institutionName: getEnv().institutionName });
       if (view === null) return 'Not found.';
       const summary = view.attendance?.summary;
-      return reportTemplate({
-        institutionName,
-        name: recipient.name,
-        courseLabel,
-        facultyName: bundle.course.facultyName,
-        attendance: summary
-          ? {
-              percent: summary.percent,
-              remark: summary.band?.label ?? null,
-              attended: summary.credit,
-              held: summary.denominator,
-            }
-          : null,
-        marks: view.components.flatMap((component) =>
-          component.items.map((item) => ({ item: item.name, score: item.score, max: item.maxMarks })),
-        ),
-        link,
-      });
+      return renderStudentEmail(
+        {
+          kind: 'report',
+          name: recipient.name,
+          studentCode: recipient.studentCode,
+          course,
+          facultyName: bundle.course.facultyName,
+          attendance: summary
+            ? {
+                percent: summary.percent,
+                remark: summary.band?.label ?? null,
+                attended: summary.credit,
+                held: summary.denominator,
+              }
+            : null,
+          marks: view.components.flatMap((component) =>
+            component.items.map((item) => ({ item: item.name, score: item.score, max: item.maxMarks })),
+          ),
+          link,
+        },
+        templates,
+      );
     });
     await audit({
       courseId: input.courseId,
@@ -301,22 +306,26 @@ export const sendAttendanceWarningBatch = courseAction(
 
     const bundle = await loadCourseBundle(input.courseId);
     const { attendance } = computeBundle(bundle, 'staff');
-    const institutionName = getEnv().institutionName;
-    const courseLabel = courseLabelOf(bundle.course);
+    const course = courseInfoOf(bundle.course);
+    const templates = await loadEmailTemplates();
 
     const results = await deliver(input.courseId, 'attendance', input.enrollmentIds, recipientsOf(bundle), (recipient) => {
       const summary = attendance.students[recipient.enrollmentId];
       if (summary === undefined || !summary.belowThreshold) return 'Attendance is not below the limit.';
-      return attendanceWarningTemplate({
-        institutionName,
-        name: recipient.name,
-        courseLabel,
-        facultyName: bundle.course.facultyName,
-        percent: summary.percent,
-        threshold: bundle.settings.attendance.threshold,
-        canStillMiss: summary.canStillMiss,
-        link,
-      });
+      return renderStudentEmail(
+        {
+          kind: 'attendance',
+          name: recipient.name,
+          studentCode: recipient.studentCode,
+          course,
+          facultyName: bundle.course.facultyName,
+          percent: summary.percent,
+          threshold: bundle.settings.attendance.threshold,
+          canStillMiss: summary.canStillMiss,
+          link,
+        },
+        templates,
+      );
     });
     await audit({
       courseId: input.courseId,

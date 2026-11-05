@@ -6,6 +6,7 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { requireCourseAccess } from '@/lib/auth/guards';
+import { todayISO } from '@/lib/dates';
 import { getEnv } from '@/lib/env';
 import { routes } from '@/lib/routes';
 import { loadCourseBundle } from '@/server/queries/course-bundle';
@@ -22,8 +23,9 @@ export default async function StudentPreviewPage({
   await requireCourseAccess(courseId, 'manage');
 
   // The bundle only holds this course's enrollments, so an id from another course is not found.
+  const env = getEnv();
   const bundle = await loadCourseBundle(courseId);
-  const view = buildStudentView(bundle, enrollmentId, { institutionName: getEnv().institutionName });
+  const view = buildStudentView(bundle, enrollmentId, { institutionName: env.institutionName, today: todayISO(env.timezone) });
   if (view === null) notFound();
 
   return (

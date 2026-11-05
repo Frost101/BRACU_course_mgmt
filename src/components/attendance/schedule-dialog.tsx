@@ -10,22 +10,20 @@ import { useAction } from '@/components/ui/use-action';
 import { MAX_SCHEDULE_CLASSES } from '@/lib/validation/attendance';
 import { formatDateLong, isISODate, weekdayOf } from '@/lib/dates';
 import { generateSchedule } from '@/server/actions/attendance';
-import { planSchedule, WEEKDAY_NAMES } from './schedule';
+import { planSchedule, WEEKDAY_NAMES, type LabelledSession } from './schedule';
 
 const PREVIEW_LIMIT = 6;
 
 export function ScheduleDialog({
   courseId,
   today,
-  existingDates,
-  firstNumber,
+  existing,
   suggestedCount,
   onClose,
 }: {
   courseId: string;
   today: string;
-  existingDates: string[];
-  firstNumber: number;
+  existing: LabelledSession[];
   suggestedCount: number;
   onClose: () => void;
 }) {
@@ -40,9 +38,9 @@ export function ScheduleDialog({
   const plan = useMemo(
     () =>
       isISODate(startDate) && countValid
-        ? planSchedule({ startDate, weekdays, count, existingDates, firstNumber })
+        ? planSchedule({ startDate, weekdays, count, existing })
         : { classes: [], skipped: [] },
-    [startDate, weekdays, count, countValid, existingDates, firstNumber],
+    [startDate, weekdays, count, countValid, existing],
   );
 
   function toggle(day: number, on: boolean) {

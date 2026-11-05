@@ -49,15 +49,25 @@ function TargetSelect({
   );
 }
 
+function DateField({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
+  return (
+    <Field label="Date" error={error}>
+      <Input type="date" value={value} onChange={(event) => onChange(event.target.value)} required className="tnum" />
+    </Field>
+  );
+}
+
 type ToolbarProps = {
   courseId: string;
+  /** Today in the app time zone (YYYY-MM-DD), the default date. */
+  today: string;
   /** Active students only. */
   students: ReadonlyArray<StudentOption>;
   components: ReadonlyArray<ComponentOption>;
 };
 
 /** The Add and Paste buttons for the page header, with their dialogs. */
-export function AdjustmentToolbar({ courseId, students, components }: ToolbarProps) {
+export function AdjustmentToolbar({ courseId, today, students, components }: ToolbarProps) {
   const [dialog, setDialog] = useState<'add' | 'paste' | null>(null);
   return (
     <>
@@ -70,21 +80,22 @@ export function AdjustmentToolbar({ courseId, students, components }: ToolbarPro
         Add
       </Button>
       {dialog === 'add' ? (
-        <AddAdjustmentDialog courseId={courseId} students={students} components={components} onClose={() => setDialog(null)} />
+        <AddAdjustmentDialog courseId={courseId} today={today} students={students} components={components} onClose={() => setDialog(null)} />
       ) : null}
       {dialog === 'paste' ? (
-        <PasteAdjustmentsFlow courseId={courseId} students={students} components={components} onClose={() => setDialog(null)} />
+        <PasteAdjustmentsFlow courseId={courseId} today={today} students={students} components={components} onClose={() => setDialog(null)} />
       ) : null}
     </>
   );
 }
 
-function AddAdjustmentDialog({ courseId, students, components, onClose }: ToolbarProps & { onClose: () => void }) {
+function AddAdjustmentDialog({ courseId, today, students, components, onClose }: ToolbarProps & { onClose: () => void }) {
   const formId = useId();
   const [selected, setSelected] = useState<string[]>([]);
   const [target, setTarget] = useState(TOTAL_VALUE);
   const [points, setPoints] = useState('');
   const [reason, setReason] = useState('');
+  const [date, setDate] = useState(today);
   const [visible, setVisible] = useState(true);
   const [pointsError, setPointsError] = useState<string | null>(null);
   const { run, pending, fieldErrors } = useAction(createAdjustments, { onSuccess: onClose });
@@ -103,6 +114,7 @@ function AddAdjustmentDialog({ courseId, students, components, onClose }: Toolba
       componentId: target === TOTAL_VALUE ? null : target,
       points: parsed.value,
       reason,
+      date,
       visibleToStudent: visible,
     });
   }
@@ -142,9 +154,12 @@ function AddAdjustmentDialog({ courseId, students, components, onClose }: Toolba
             />
           </Field>
         </div>
-        <Field label="Reason" error={fieldErrors.reason}>
-          <Input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={REASON_LIMIT} autoComplete="off" required />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Reason" error={fieldErrors.reason}>
+            <Input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={REASON_LIMIT} autoComplete="off" required />
+          </Field>
+          <DateField value={date} onChange={setDate} error={fieldErrors.date} />
+        </div>
         <Switch checked={visible} onChange={setVisible} label="Show to student" description="Students see the points and the reason on their page." />
       </form>
     </Dialog>
@@ -158,6 +173,8 @@ export type EditableAdjustment = {
   componentId: string | null;
   points: number;
   reason: string;
+  /** YYYY-MM-DD. */
+  date: string;
   visible: boolean;
 };
 
@@ -176,6 +193,7 @@ export function EditAdjustmentDialog({
   const [target, setTarget] = useState(adjustment.componentId ?? TOTAL_VALUE);
   const [points, setPoints] = useState(String(adjustment.points));
   const [reason, setReason] = useState(adjustment.reason);
+  const [date, setDate] = useState(adjustment.date);
   const [visible, setVisible] = useState(adjustment.visible);
   const [pointsError, setPointsError] = useState<string | null>(null);
   const { run, pending, fieldErrors } = useAction(updateAdjustment, { onSuccess: onClose });
@@ -194,6 +212,7 @@ export function EditAdjustmentDialog({
       componentId: target === TOTAL_VALUE ? null : target,
       points: parsed.value,
       reason,
+      date,
       visibleToStudent: visible,
     });
   }
@@ -233,16 +252,19 @@ export function EditAdjustmentDialog({
             />
           </Field>
         </div>
-        <Field label="Reason" error={fieldErrors.reason}>
-          <Input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={REASON_LIMIT} autoComplete="off" required />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Reason" error={fieldErrors.reason}>
+            <Input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={REASON_LIMIT} autoComplete="off" required />
+          </Field>
+          <DateField value={date} onChange={setDate} error={fieldErrors.date} />
+        </div>
         <Switch checked={visible} onChange={setVisible} label="Show to student" />
       </form>
     </Dialog>
   );
 }
 
-function PasteAdjustmentsFlow({ courseId, students, components, onClose }: ToolbarProps & { onClose: () => void }) {
+function PasteAdjustmentsFlow({ courseId, today, students, components, onClose }: ToolbarProps & { onClose: () => void }) {
   const [rows, setRows] = useState<string[][] | null>(null);
   if (rows === null) {
     return (
@@ -250,7 +272,7 @@ function PasteAdjustmentsFlow({ courseId, students, components, onClose }: Toolb
         open
         onClose={onClose}
         title="Paste bonus or penalty points"
-        description="One row per student: ID, points, and an optional reason. Copy them from Excel or Sheets."
+        description="One row per student: ID, points, and an optional reason. Copy them from Excel or Sheets. You pick one date for all rows on the next step."
         parse={readPastedRows}
         onConfirm={setRows}
         confirmLabel="Review"
@@ -258,11 +280,12 @@ function PasteAdjustmentsFlow({ courseId, students, components, onClose }: Toolb
       />
     );
   }
-  return <PasteReviewDialog courseId={courseId} rows={rows} students={students} components={components} onClose={onClose} onBack={() => setRows(null)} />;
+  return <PasteReviewDialog courseId={courseId} today={today} rows={rows} students={students} components={components} onClose={onClose} onBack={() => setRows(null)} />;
 }
 
 function PasteReviewDialog({
   courseId,
+  today,
   rows,
   students,
   components,
@@ -272,6 +295,7 @@ function PasteReviewDialog({
   const formId = useId();
   const [target, setTarget] = useState(TOTAL_VALUE);
   const [defaultReason, setDefaultReason] = useState('');
+  const [date, setDate] = useState(today);
   const [visible, setVisible] = useState(true);
   const summary = useMemo(() => parseAdjustmentPaste(rows, students), [rows, students]);
   const { run, pending, fieldErrors } = useAction(pasteAdjustments, {
@@ -287,6 +311,7 @@ function PasteReviewDialog({
       courseId,
       componentId: target === TOTAL_VALUE ? null : target,
       defaultReason,
+      date,
       visibleToStudent: visible,
       rows: summary.ready.flatMap((row) =>
         row.enrollmentId !== null && row.points !== null ? [{ enrollmentId: row.enrollmentId, points: row.points, reason: row.reason }] : [],
@@ -319,6 +344,7 @@ function PasteReviewDialog({
             <Input value={defaultReason} onChange={(event) => setDefaultReason(event.target.value)} maxLength={REASON_LIMIT} autoComplete="off" />
           </Field>
         </div>
+        <DateField value={date} onChange={setDate} error={fieldErrors.date} />
         <Switch checked={visible} onChange={setVisible} label="Show to student" />
         {skipped > 0 ? (
           <p role="status" className="text-[13px] font-medium text-danger">

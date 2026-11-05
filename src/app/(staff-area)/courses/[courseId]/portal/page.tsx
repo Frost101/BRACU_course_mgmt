@@ -14,6 +14,8 @@ import { getDb } from '@/lib/db';
 import { emailLog } from '@/lib/db/schema';
 import { emailBudget, emailLinksEnabled, isEmailConfigured } from '@/lib/email/mailer';
 import { getEnv } from '@/lib/env';
+import { routes } from '@/lib/routes';
+import Link from 'next/link';
 import { computeBundle, loadCourseBundle } from '@/server/queries/course-bundle';
 
 // Sends run in batches from this page and each batch can take a while on a slow mail server.
@@ -127,6 +129,11 @@ export default async function PortalPage({
         courseId={courseId}
         status={{ configured, linksEnabled, remaining: budget.remaining, limit: budget.limit }}
       />
+      <p className="-mt-3 text-[13px] leading-5 text-fg-muted">
+        <Link href={routes.settingsEmails()} className="font-medium text-primary-ink underline-offset-2 hover:underline">
+          Edit email templates
+        </Link>
+      </p>
       <InvitesCard ctx={ctx} students={students} />
       <MarksCard ctx={ctx} items={itemOptions} students={students} initialItemId={initialItemId} />
       <ReportCard ctx={ctx} students={students} />

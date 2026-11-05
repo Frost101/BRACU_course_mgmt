@@ -126,6 +126,15 @@ export function remainingMarks(component: Pick<ViewComponent, 'weight' | 'possib
   return Math.max(0, component.weight - component.possibleSoFar);
 }
 
+/** The /me hero line. Names the teacher only when every current course has the same one. */
+export function homeSubtitle(courseCount: number, facultyNames: string[]): string {
+  if (courseCount === 0) return 'Your marks and attendance will show here.';
+  const base = `You are in ${courseCount} ${pluralize(courseCount, 'course')} right now`;
+  const names = new Set(facultyNames.map((n) => n.trim()));
+  const [only] = [...names];
+  return names.size === 1 && only !== undefined && only !== '' ? `${base}, taught by ${only}.` : `${base}.`;
+}
+
 export function firstName(name: string): string {
   const first = name.trim().split(/\s+/)[0];
   return first === undefined || first === '' ? 'there' : first;

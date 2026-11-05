@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { ProgressBar } from '@/components/ui/progress-bar';
+import { formatDateShort } from '@/lib/dates';
 import { fmt, fmtSigned } from '@/lib/format';
 import type { StudentView } from '@/server/queries/student-view';
 import { ruleText } from './helpers';
@@ -68,7 +69,7 @@ export function AdjustmentsCard({ adjustments }: { adjustments: NonNullable<Stud
             <div className="min-w-0">
               <p className="text-sm leading-5 font-medium break-words whitespace-pre-wrap text-fg">{a.reason || 'No reason given'}</p>
               <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">
-                {a.componentName === null ? 'Course total' : a.componentName}
+                {formatDateShort(a.date)} · {a.componentName === null ? 'Course total' : a.componentName}
               </p>
             </div>
             <p className={`tnum shrink-0 text-base font-semibold ${a.points < 0 ? 'text-danger' : 'text-accent-ink'}`}>{fmtSigned(a.points)}</p>

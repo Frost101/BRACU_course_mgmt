@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, ty
 import { cn } from './cn';
 import { Button } from './button';
 import { IconButton } from './icon-button';
+import type { ButtonVariant, IconButtonSize } from './button-styles';
 
 type MenuItemBase = { label: string; tone?: 'default' | 'danger'; icon?: ReactNode; disabled?: boolean };
 export type MenuItem = MenuItemBase &
@@ -18,6 +19,9 @@ export type MenuProps = {
   align?: 'start' | 'end';
   /** Replaces the three-dot icon with a text button. */
   trigger?: ReactNode;
+  /** Look of the default (ellipsis) trigger. Ignored when `trigger` is given. */
+  iconVariant?: ButtonVariant;
+  iconSize?: IconButtonSize;
   className?: string;
 };
 
@@ -25,7 +29,7 @@ const GAP = 6;
 const EDGE = 8;
 
 /** Row actions menu. The panel is a popover, so a scrolling table never clips it. */
-export function Menu({ label, items, align = 'end', trigger, className }: MenuProps) {
+export function Menu({ label, items, align = 'end', trigger, iconVariant = 'ghost', iconSize = 'sm', className }: MenuProps) {
   const panelId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -130,7 +134,7 @@ export function Menu({ label, items, align = 'end', trigger, className }: MenuPr
           <ChevronDown aria-hidden="true" />
         </Button>
       ) : (
-        <IconButton label={label} icon={<Ellipsis aria-hidden="true" />} size="sm" {...triggerProps} />
+        <IconButton label={label} icon={<Ellipsis aria-hidden="true" />} variant={iconVariant} size={iconSize} {...triggerProps} />
       )}
       <div
         ref={panelRef}

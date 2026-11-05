@@ -6,6 +6,7 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { requireStudent } from '@/lib/auth/guards';
 import { getDb } from '@/lib/db';
 import { enrollments } from '@/lib/db/schema';
+import { todayISO } from '@/lib/dates';
 import { getEnv } from '@/lib/env';
 import { routes } from '@/lib/routes';
 import { loadCourseBundle } from '@/server/queries/course-bundle';
@@ -25,9 +26,10 @@ export default async function StudentCoursePage({ params }: { params: Promise<{ 
   const enrollment = rows[0];
   if (!enrollment) notFound();
 
+  const env = getEnv();
   const bundle = await loadCourseBundle(courseId);
   if (!bundle.settings.portal.visible) notFound();
-  const view = buildStudentView(bundle, enrollment.id, { institutionName: getEnv().institutionName });
+  const view = buildStudentView(bundle, enrollment.id, { institutionName: env.institutionName, today: todayISO(env.timezone) });
   if (view === null) notFound();
 
   return (

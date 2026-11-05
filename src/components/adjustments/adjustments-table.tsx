@@ -27,7 +27,7 @@ const ACCESSORS: Readonly<Record<SortKey, (row: AdjustmentRow) => SortValue>> = 
   name: (row) => row.name,
   target: (row) => row.targetLabel,
   points: (row) => row.points,
-  date: (row) => row.createdAt,
+  date: (row) => row.date,
 };
 
 const ALL = 'all';
@@ -76,7 +76,7 @@ export function AdjustmentsTable({
       }),
     [rows, target, visibility, needle],
   );
-  const { rows: sorted, sort, onSort } = useTableSort(visibleRows, ACCESSORS);
+  const { rows: sorted, sort, onSort } = useTableSort(visibleRows, ACCESSORS, { key: 'date', direction: 'desc' });
 
   async function deleteRow(row: AdjustmentRow) {
     const confirmed = await confirm({
@@ -156,7 +156,7 @@ export function AdjustmentsTable({
               <SortHeader label="Target" sortKey="target" sort={sort} onSort={onSort} className="hidden md:table-cell" />
               <TH className="hidden sm:table-cell">Reason</TH>
               <TH className="hidden lg:table-cell">Student sees</TH>
-              <SortHeader label="Date" sortKey="date" sort={sort} onSort={onSort} className="hidden md:table-cell" />
+              <SortHeader label="Date" sortKey="date" sort={sort} onSort={onSort} className="hidden sm:table-cell" />
               <TH className="w-12">
                 <span className="sr-only">Actions</span>
               </TH>
@@ -177,6 +177,7 @@ export function AdjustmentsTable({
                     <TD className="min-w-44">
                       <div className="font-medium">{row.name}</div>
                       <div className="font-mono text-[13px] text-fg-muted">{row.studentCode}</div>
+                      <div className="tnum mt-1 text-[13px] text-fg-muted sm:hidden">{row.dateLabel}</div>
                       <div className="mt-1 text-[13px] text-fg-muted sm:hidden">
                         {row.targetLabel}: {row.reason}
                       </div>
@@ -199,7 +200,7 @@ export function AdjustmentsTable({
                         {row.visible ? 'Shown' : 'Hidden'}
                       </Badge>
                     </TD>
-                    <TD className="tnum hidden whitespace-nowrap text-fg-muted md:table-cell">{row.dateLabel}</TD>
+                    <TD className="tnum hidden whitespace-nowrap text-fg-muted sm:table-cell">{row.dateLabel}</TD>
                     <TD className="w-12 text-right">
                       {items.length > 0 ? <Menu label={`Actions for ${row.name}`} items={items} /> : null}
                     </TD>
@@ -225,6 +226,7 @@ export function AdjustmentsTable({
             componentId: editing.componentId,
             points: editing.points,
             reason: editing.reason,
+            date: editing.date,
             visible: editing.visible,
           }}
           components={components}

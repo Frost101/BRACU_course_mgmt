@@ -3,6 +3,7 @@ import { AdjustmentsTable } from '@/components/adjustments/adjustments-table';
 import { buildAdjustmentRows } from '@/components/adjustments/rows';
 import { PageHeader } from '@/components/ui/page-header';
 import { requireCourseAccess } from '@/lib/auth/guards';
+import { todayISO } from '@/lib/dates';
 import { getEnv } from '@/lib/env';
 import { loadCourseBundle } from '@/server/queries/course-bundle';
 
@@ -24,8 +25,8 @@ export default async function AdjustmentsPage({
     items: bundle.items,
     marks: bundle.marks,
     adjustments: bundle.adjustments,
-    timezone: getEnv().timezone,
   });
+  const today = todayISO(getEnv().timezone);
   const components = bundle.components.map((component) => ({ id: component.id, name: component.name }));
   const activeStudents = bundle.students
     .filter((student) => student.status === 'active')
@@ -38,7 +39,7 @@ export default async function AdjustmentsPage({
         description="Points added to or taken from a component or the course total. Students see the entries you show them."
         actions={
           canEdit && activeStudents.length > 0 ? (
-            <AdjustmentToolbar courseId={courseId} students={activeStudents} components={components} />
+            <AdjustmentToolbar courseId={courseId} students={activeStudents} components={components} today={today} />
           ) : null
         }
       />

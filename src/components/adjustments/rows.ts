@@ -1,4 +1,4 @@
-import { formatDateShort, todayISO } from '@/lib/dates';
+import { formatDateShort } from '@/lib/dates';
 import { clean, computeComponentScore, roundHalfUp } from '@/lib/grading';
 import type { GAdjustment, GComponent, GItem, GMark, MarkMap } from '@/lib/grading';
 
@@ -19,6 +19,8 @@ export type AdjustmentRow = {
   /** Set for rows made by an integrity case. */
   caseId: string | null;
   createdAt: number;
+  /** YYYY-MM-DD. */
+  date: string;
   dateLabel: string;
 };
 
@@ -27,15 +29,14 @@ export type AdjustmentRowsInput = {
   components: ReadonlyArray<GComponent>;
   items: ReadonlyArray<GItem>;
   marks: ReadonlyArray<GMark>;
-  adjustments: ReadonlyArray<GAdjustment & { reason: string; integrityCaseId: string | null; createdAt: number }>;
-  timezone: string;
+  adjustments: ReadonlyArray<GAdjustment & { reason: string; integrityCaseId: string | null; createdAt: number; date: string }>;
 };
 
 export const TOTAL_LABEL = 'Course total';
 
 const EPSILON = 0.005;
 
-/** Newest first. Component-targeted rows get the effect of the entry after the component's cap and decimals. */
+/** Newest date first, ties by creation time. Component-targeted rows get the effect of the entry after the component's cap and decimals. */
 export function buildAdjustmentRows(input: AdjustmentRowsInput): AdjustmentRow[] {
   const people = new Map(input.students.map((student) => [student.enrollmentId, student]));
   const componentById = new Map(input.components.map((component) => [component.id, component]));
@@ -86,8 +87,9 @@ export function buildAdjustmentRows(input: AdjustmentRowsInput): AdjustmentRow[]
       visible: adjustment.visibleToStudent,
       caseId: adjustment.integrityCaseId,
       createdAt: adjustment.createdAt,
-      dateLabel: formatDateShort(todayISO(input.timezone, adjustment.createdAt)),
+      date: adjustment.date,
+      dateLabel: formatDateShort(adjustment.date),
     });
   }
-  return rows.sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+  return rows.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt || a.id.localeCompare(b.id));
 }

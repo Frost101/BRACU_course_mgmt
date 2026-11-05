@@ -4,6 +4,7 @@ import { createSession } from '@/lib/auth/session';
 import { addCourse, addStaff, pointAppAtDb, restoreApp, snapshotEnv, TestCookieJar } from '@/lib/auth/test-kit';
 import {
   adjustments,
+  appSettings,
   attendance,
   auditLog,
   authSessions,
@@ -81,6 +82,7 @@ describe('portal actions', () => {
     theJar().clear();
     vi.mocked(sendMany).mockClear();
     await testDb.db.delete(authSessions);
+    await testDb.db.delete(appSettings);
     pointAppAtDb(testDb.url, EMAIL_ENV);
   });
   afterEach(() => restoreApp(previous));
@@ -247,6 +249,66 @@ describe('portal actions', () => {
     expect(result.data.results[1]).toMatchObject({ name: 'Student 2', ok: false, skipped: true });
     expect(sentMessages()).toHaveLength(1);
     expect(sentMessages()[0]?.subject).toContain('attendance warning');
+  });
+
+  it('uses the saved templates, banner and footer for marks, report and attendance emails', async () => {
+    const { owner, course, roster, itemId } = await setup();
+    const [low, fine] = roster;
+    if (!low || !fine) throw new Error('missing');
+    await enterMarks(itemId, [low.id, fine.id]);
+    for (const [index, date] of ['2026-09-06', '2026-09-08'].entries()) {
+      const sessionId = newId();
+      await testDb.db.insert(classSessions).values({ id: sessionId, courseId: course.id, date, label: `Lec-${index + 1}`, counts: true, position: index + 1 });
+      await testDb.db.insert(attendance).values([
+        { sessionId, enrollmentId: low.id, statusKey: 'A', updatedBy: owner.id },
+        { sessionId, enrollmentId: fine.id, statusKey: 'P', updatedBy: owner.id },
+      ]);
+    }
+    await testDb.db.insert(appSettings).values({
+      key: 'email_templates',
+      updatedAt: new Date(),
+      value: {
+        header: 'Dr. Example class',
+        footer: 'Do not reply.',
+        marks: { subject: 'Custom {item} for {course_code}', body: 'Hello {first_name}, your result is {mark}.' },
+        report: { subject: 'Custom report {student_id}', body: 'Report for {name}\n\n{details}\n\n{button}' },
+        attendance: { subject: 'Custom warning', body: 'Attendance {percent} of {threshold}. {can_miss}\n\n{button}' },
+      },
+    });
+
+    await sendMarksBatch({ courseId: course.id, itemId, enrollmentIds: [low.id] });
+    let message = sentMessages()[0];
+    expect(message?.subject).toBe('Custom Quiz 1 for CSE220');
+    expect(message?.text).toContain('Hello Student, your result is 6 out of 10.');
+    // The marks rows are never lost: the details block is added at the end.
+    expect(message?.text).toContain('Your mark: 6 out of 10');
+    expect(message?.html).toContain('Dr. Example class');
+    expect(message?.text).toContain('Do not reply.');
+    expect(message?.html).not.toMatch(/BRAC|University/);
+
+    vi.mocked(sendMany).mockClear();
+    await sendReportBatch({ courseId: course.id, enrollmentIds: [low.id] });
+    message = sentMessages()[0];
+    expect(message?.subject).toMatch(/^Custom report P/);
+    expect(message?.text).toContain('Report for Student 1');
+    expect(message?.text).toContain('Quiz 1 | 6 out of 10');
+
+    vi.mocked(sendMany).mockClear();
+    await sendAttendanceWarningBatch({ courseId: course.id, enrollmentIds: [low.id, fine.id] });
+    expect(sentMessages()).toHaveLength(1);
+    expect(sentMessages()[0]?.subject).toBe('Custom warning');
+    expect(sentMessages()[0]?.text).toContain('Attendance 0% of 70%.');
+  });
+
+  it('ignores a damaged template setting and sends the default wording', async () => {
+    const { course, roster, itemId } = await setup();
+    const first = roster[0];
+    if (!first) throw new Error('missing');
+    await enterMarks(itemId, [first.id]);
+    await testDb.db.insert(appSettings).values({ key: 'email_templates', updatedAt: new Date(), value: { marks: { subject: 'Hi {broken}', body: 5 }, header: 7 } });
+    await sendMarksBatch({ courseId: course.id, itemId, enrollmentIds: [first.id] });
+    expect(sentMessages()[0]?.subject).toBe('CSE220 section 1: Quiz 1 marks');
+    expect(sentMessages()[0]?.text).toContain('Sent from Course Portal.');
   });
 
   it('sendInvitesBatch issues passwords, skips students who have one and never returns a password', async () => {

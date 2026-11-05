@@ -1,7 +1,7 @@
 'use client';
 
-import { CalendarDays, CalendarRange, Download, ListChecks, Plus, Table2 } from 'lucide-react';
-import { useOptimistic, useState, startTransition } from 'react';
+import { CalendarDays, CalendarRange, Download, ListChecks, Plus, Table2, Upload } from 'lucide-react';
+import { useMemo, useOptimistic, useState, startTransition } from 'react';
 import { cn } from '@/components/ui/cn';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,7 @@ import { weekdayOf, formatDateShort } from '@/lib/dates';
 import { fmt, fmtPercent } from '@/lib/format';
 import { routes } from '@/lib/routes';
 import { deleteSession, setSessionCounts } from '@/server/actions/attendance';
-import { lecLabel, nextLecNumber, WEEKDAY_NAMES } from './schedule';
+import { suggestLecLabel, WEEKDAY_NAMES, type LabelledSession } from './schedule';
 import { ScheduleDialog } from './schedule-dialog';
 import { SessionDialog, type SessionDraft } from './session-dialog';
 import type { SessionRow } from './types';
@@ -74,11 +74,26 @@ export function SessionsView({
 }) {
   const [draft, setDraft] = useState<SessionDraft | null>(null);
   const [scheduling, setScheduling] = useState(false);
-  const labels = sessions.map((s) => s.label);
+  const labelled = useMemo<LabelledSession[]>(
+    () => sessions.map((s) => ({ id: s.id, date: s.date, label: s.label, position: s.position })),
+    [sessions],
+  );
+  const suggestLabel = (date: string) => suggestLecLabel(labelled, date);
 
   function openNewClass() {
-    setDraft({ id: null, date: today, label: lecLabel(nextLecNumber(labels)), topic: '' });
+    setDraft({ id: null, date: today, label: suggestLabel(today), topic: '' });
   }
+
+  const exportEntries = exportItems(courseId);
+  const importHref = routes.attendanceImport(courseId);
+  // Phone: at most three buttons (Take attendance, New class, More). From sm up the main actions show.
+  const moreItems: MenuItem[] = readOnly
+    ? exportEntries
+    : [
+        { label: 'Generate schedule', icon: <CalendarRange />, onSelect: () => setScheduling(true) },
+        { label: 'Import from sheet', icon: <Upload />, href: importHref },
+        ...exportEntries,
+      ];
 
   const actions = (
     <>
@@ -92,23 +107,34 @@ export function SessionsView({
             <Plus aria-hidden="true" />
             New class
           </Button>
-          <Button variant="secondary" onClick={() => setScheduling(true)}>
-            <CalendarRange aria-hidden="true" />
-            Generate schedule
-          </Button>
+          <div className="hidden items-center gap-2 sm:flex">
+            <Button variant="secondary" onClick={() => setScheduling(true)}>
+              <CalendarRange aria-hidden="true" />
+              Generate schedule
+            </Button>
+            <ButtonLink variant="secondary" href={importHref}>
+              <Upload aria-hidden="true" />
+              Import from sheet
+            </ButtonLink>
+          </div>
         </>
       )}
-      <Menu
-        label="Export attendance"
-        align="end"
-        trigger={
-          <>
-            <Download aria-hidden="true" />
-            Export
-          </>
-        }
-        items={exportItems(courseId)}
-      />
+      <div className="hidden sm:flex">
+        <Menu
+          label="Export attendance"
+          align="end"
+          trigger={
+            <>
+              <Download aria-hidden="true" />
+              Export
+            </>
+          }
+          items={exportEntries}
+        />
+      </div>
+      <div className="flex sm:hidden">
+        <Menu label="More actions" align="end" items={moreItems} iconVariant="secondary" iconSize="md" />
+      </div>
     </>
   );
 
@@ -156,7 +182,7 @@ export function SessionsView({
             description={
               readOnly
                 ? 'This course has no classes.'
-                : 'Add one class, or generate the whole semester from the weekdays you meet.'
+                : 'Add one class, generate the semester from the weekdays you meet, or import attendance from your old sheet.'
             }
             action={
               readOnly ? undefined : (
@@ -169,6 +195,10 @@ export function SessionsView({
                     <CalendarRange aria-hidden="true" />
                     Generate schedule
                   </Button>
+                  <ButtonLink variant="secondary" href={importHref}>
+                    <Upload aria-hidden="true" />
+                    Import from sheet
+                  </ButtonLink>
                 </>
               )
             }
@@ -186,13 +216,19 @@ export function SessionsView({
         )}
       </section>
 
-      {draft ? <SessionDialog courseId={courseId} draft={draft} onClose={() => setDraft(null)} /> : null}
+      {draft ? (
+        <SessionDialog
+          courseId={courseId}
+          draft={draft}
+          onClose={() => setDraft(null)}
+          suggestLabel={draft.id === null ? suggestLabel : undefined}
+        />
+      ) : null}
       {scheduling ? (
         <ScheduleDialog
           courseId={courseId}
           today={today}
-          existingDates={sessions.map((s) => s.date)}
-          firstNumber={nextLecNumber(labels)}
+          existing={labelled}
           suggestedCount={suggestedCount}
           onClose={() => setScheduling(false)}
         />
@@ -294,13 +330,21 @@ function SessionsTable({
                   </>
                 ) : (
                   <>
-                    <span className="text-[13px] text-fg-muted sm:hidden">Upcoming</span>
+                    <span className="text-[13px] text-fg-muted sm:hidden">{row.date > today ? 'Upcoming' : 'Not marked'}</span>
                     <span className="hidden text-fg-faint sm:inline">-</span>
                   </>
                 )}
               </TD>
               <TD className="hidden sm:table-cell">
-                {row.held ? <Badge tone="accent" dot>Held</Badge> : <Badge tone="neutral">Upcoming</Badge>}
+                {row.held ? (
+                  <Badge tone="accent" dot>
+                    Held
+                  </Badge>
+                ) : row.date > today ? (
+                  <Badge tone="neutral">Upcoming</Badge>
+                ) : (
+                  <Badge tone="warning">Not marked</Badge>
+                )}
               </TD>
               <TD className="hidden sm:table-cell">
                 <Switch

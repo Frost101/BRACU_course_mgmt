@@ -5,10 +5,10 @@ import { auditStmt, audit } from '@/lib/audit';
 import { getDb } from '@/lib/db';
 import { authSessions, courses, enrollments, students } from '@/lib/db/schema';
 import { runBatch, type Stmt } from '@/lib/db/writes';
-import { getEnv } from '@/lib/env';
 import { appLink, isEmailConfigured, sendMany, type OutgoingMessage } from '@/lib/email/mailer';
-import { credentials as credentialsTemplate } from '@/lib/email/templates';
+import { renderStudentEmail } from '@/lib/email-templates/render';
 import { routes } from '@/lib/routes';
+import { loadEmailTemplates } from './email-templates';
 
 export const MAX_CREDENTIAL_BATCH = 10;
 
@@ -127,8 +127,7 @@ export async function sendCredentialsEmails(
 
   const course = (await getDb().select().from(courses).where(eq(courses.id, courseId)).limit(1))[0];
   if (!course) throw new CredentialsError('This course was not found.');
-  const institutionName = getEnv().institutionName;
-  const courseLabel = `${course.code} section ${course.section}`;
+  const templates = await loadEmailTemplates();
 
   const messages: OutgoingMessage[] = [];
   const owners: number[] = [];
@@ -142,16 +141,19 @@ export async function sendCredentialsEmails(
   }));
   issued.forEach((item, index) => {
     if (item.email === null) return;
-    const content = credentialsTemplate({
-      institutionName,
-      name: item.name,
-      courseLabel,
-      facultyName: course.facultyName,
-      link,
-      studentCode: item.studentCode,
-      email: item.email,
-      password: item.password,
-    });
+    const content = renderStudentEmail(
+      {
+        kind: 'credentials',
+        name: item.name,
+        studentCode: item.studentCode,
+        course: { code: course.code, title: course.title, section: course.section, semester: course.semester },
+        facultyName: course.facultyName,
+        link,
+        email: item.email,
+        password: item.password,
+      },
+      templates,
+    );
     messages.push({ to: item.email, ...content, studentId: item.studentId });
     owners.push(index);
   });

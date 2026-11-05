@@ -22,6 +22,7 @@ export function CourseCard({ course }: { course: CourseCardData }) {
           <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">
             Section {course.section} · {course.semester}
           </p>
+          {course.facultyName !== '' ? <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">Taught by {course.facultyName}</p> : null}
         </div>
         {course.grade !== null ? <GradeBadge letter={course.grade} /> : null}
       </div>

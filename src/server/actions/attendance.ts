@@ -1,7 +1,7 @@
 'use server';
 
-import { and, eq, inArray, max } from 'drizzle-orm';
-import { nextLecNumber, planSchedule } from '@/components/attendance/schedule';
+import { and, eq, inArray } from 'drizzle-orm';
+import { lecLabels, planSchedule, type LabelledSession } from '@/components/attendance/schedule';
 import { auditStmt } from '@/lib/audit';
 import { getDb } from '@/lib/db';
 import { attendance, classSessions, enrollments, students } from '@/lib/db/schema';
@@ -20,6 +20,7 @@ import {
   createSessionSchema,
   deleteSessionSchema,
   generateScheduleSchema,
+  importAttendanceSchema,
   saveAttendanceBatchSchema,
   setSessionCountsSchema,
   updateSessionSchema,
@@ -36,53 +37,87 @@ function chunked<T>(items: readonly T[]): T[][] {
   return out;
 }
 
-async function nextPosition(courseId: string): Promise<number> {
-  const rows = await getDb()
-    .select({ top: max(classSessions.position) })
+async function loadSessions(courseId: string): Promise<LabelledSession[]> {
+  return getDb()
+    .select({ id: classSessions.id, date: classSessions.date, label: classSessions.label, position: classSessions.position })
     .from(classSessions)
     .where(eq(classSessions.courseId, courseId));
-  return (rows[0]?.top ?? 0) + 1;
+}
+
+const nextPosition = (sessions: readonly LabelledSession[]) => sessions.reduce((top, s) => Math.max(top, s.position), 0) + 1;
+
+/**
+ * Lec numbers follow the dates. Given the sessions as they will be after the change, returns the
+ * update statements for the existing rows whose label differs (rows in `skip` are written elsewhere).
+ */
+function relabelStmts(
+  courseId: string,
+  existing: readonly LabelledSession[],
+  labels: ReadonlyMap<string, string>,
+  skip: ReadonlySet<string> = new Set(),
+): Stmt[] {
+  const db = getDb();
+  const stmts: Stmt[] = [];
+  for (const row of existing) {
+    const label = labels.get(row.id);
+    if (label === undefined || label === row.label || skip.has(row.id)) continue;
+    stmts.push(
+      db
+        .update(classSessions)
+        .set({ label })
+        .where(and(eq(classSessions.courseId, courseId), eq(classSessions.id, row.id))),
+    );
+  }
+  return stmts;
 }
 
 export const createSession = courseAction('attendance', createSessionSchema, async ({ input, staff }) => {
   const db = getDb();
+  const existing = await loadSessions(input.courseId);
   const id = newId();
-  const position = await nextPosition(input.courseId);
+  const labels = lecLabels([...existing, { id, date: input.date, position: nextPosition(existing), label: input.label }]);
+  const label = labels.get(id) ?? input.label;
   await runBatch(db, [
     db.insert(classSessions).values({
       id,
       courseId: input.courseId,
       date: input.date,
-      label: input.label,
+      label,
       topic: input.topic,
       counts: true,
-      position,
+      position: nextPosition(existing),
     }),
+    ...relabelStmts(input.courseId, existing, labels),
     auditStmt(db, {
       courseId: input.courseId,
       actorType: 'staff',
       actorId: staff.id,
       action: 'attendance.session.create',
-      summary: JSON.stringify({ label: input.label, date: input.date }),
+      summary: JSON.stringify({ label, date: input.date }),
     }),
   ]);
-  return ok({ sessionId: id });
+  return ok({ sessionId: id, label });
 });
 
 export const updateSession = courseAction('attendance', updateSessionSchema, async ({ input, staff }) => {
   if (!(await assertCourseRefs(input.courseId, { sessionIds: [input.sessionId] }))) return fail(NOT_FOUND);
   const db = getDb();
+  const existing = await loadSessions(input.courseId);
+  const after = existing.map((row) => (row.id === input.sessionId ? { ...row, date: input.date, label: input.label } : row));
+  const labels = lecLabels(after);
+  const label = labels.get(input.sessionId) ?? input.label;
   await runBatch(db, [
     db
       .update(classSessions)
-      .set({ date: input.date, label: input.label, topic: input.topic })
+      .set({ date: input.date, label, topic: input.topic })
       .where(and(eq(classSessions.courseId, input.courseId), eq(classSessions.id, input.sessionId))),
+    ...relabelStmts(input.courseId, existing, labels, new Set([input.sessionId])),
     auditStmt(db, {
       courseId: input.courseId,
       actorType: 'staff',
       actorId: staff.id,
       action: 'attendance.session.update',
-      summary: JSON.stringify({ label: input.label, date: input.date }),
+      summary: JSON.stringify({ label, date: input.date }),
     }),
   ]);
   return ok();
@@ -130,20 +165,11 @@ export const setSessionCounts = courseAction('attendance', setSessionCountsSchem
 
 export const generateSchedule = courseAction('attendance', generateScheduleSchema, async ({ input, staff }) => {
   const db = getDb();
-  const existing = await db
-    .select({ date: classSessions.date, label: classSessions.label })
-    .from(classSessions)
-    .where(eq(classSessions.courseId, input.courseId));
-  const plan = planSchedule({
-    startDate: input.startDate,
-    weekdays: input.weekdays,
-    count: input.count,
-    existingDates: existing.map((row) => row.date),
-    firstNumber: nextLecNumber(existing.map((row) => row.label)),
-  });
+  const existing = await loadSessions(input.courseId);
+  const plan = planSchedule({ startDate: input.startDate, weekdays: input.weekdays, count: input.count, existing });
   if (plan.classes.length === 0) return fail('No new dates to add.');
 
-  const firstPosition = await nextPosition(input.courseId);
+  const firstPosition = nextPosition(existing);
   const rows = plan.classes.map((item, index) => ({
     id: newId(),
     courseId: input.courseId,
@@ -153,8 +179,12 @@ export const generateSchedule = courseAction('attendance', generateScheduleSchem
     counts: true,
     position: firstPosition + index,
   }));
+  // The plan already numbered the new classes by date; this also renumbers the old ones around them.
+  const labels = lecLabels([...existing, ...rows]);
+  const finalRows = rows.map((row) => ({ ...row, label: labels.get(row.id) ?? row.label }));
   await runBatch(db, [
-    db.insert(classSessions).values(rows),
+    db.insert(classSessions).values(finalRows),
+    ...relabelStmts(input.courseId, existing, labels),
     auditStmt(db, {
       courseId: input.courseId,
       actorType: 'staff',
@@ -258,3 +288,87 @@ export const saveAttendanceBatch = courseAction(
   },
   { revalidate: false },
 );
+
+/**
+ * Brings in attendance from the old sheet. Columns with a null sessionId become new classes; the
+ * others add marks to that class. Marks that already exist are kept unless `overwrite` is true.
+ * Everything, including Lec renumbering, commits in one batch.
+ */
+export const importAttendance = courseAction('attendance', importAttendanceSchema, async ({ input, staff, settings }) => {
+  const validKeys = new Set(settings.attendance.statuses.map((status) => status.key));
+  for (const column of input.columns) {
+    if (column.cells.some((cell) => !validKeys.has(cell.statusKey))) return fail('Unknown attendance status.');
+  }
+
+  const sessionIds = [...new Set(input.columns.flatMap((column) => (column.sessionId === null ? [] : [column.sessionId])))];
+  const enrollmentIds = [...new Set(input.columns.flatMap((column) => column.cells.map((cell) => cell.enrollmentId)))];
+  if (!(await assertCourseRefs(input.courseId, { sessionIds, enrollmentIds }))) return fail(NOT_FOUND);
+
+  const db = getDb();
+  const existingSessions = await loadSessions(input.courseId);
+
+  const existingMarks = new Map<string, string>();
+  for (const part of chunked(sessionIds)) {
+    const rows = await db
+      .select({ sessionId: attendance.sessionId, enrollmentId: attendance.enrollmentId, statusKey: attendance.statusKey })
+      .from(attendance)
+      .where(inArray(attendance.sessionId, part));
+    for (const row of rows) existingMarks.set(cellKey(row), row.statusKey);
+  }
+
+  // New classes go after the current last position, in sheet order.
+  let position = nextPosition(existingSessions);
+  const newSessions = [];
+  const targets: string[] = [];
+  for (const column of input.columns) {
+    if (column.sessionId !== null) {
+      targets.push(column.sessionId);
+      continue;
+    }
+    const row = { id: newId(), courseId: input.courseId, date: column.date, label: column.label, topic: null, counts: true, position };
+    position += 1;
+    newSessions.push(row);
+    targets.push(row.id);
+  }
+  const labels = lecLabels([...existingSessions, ...newSessions]);
+  const newRows = newSessions.map((row) => ({ ...row, label: labels.get(row.id) ?? row.label }));
+
+  // The last column wins when two columns point at the same class and student.
+  const wanted = new Map<string, AttendanceUpsert>();
+  input.columns.forEach((column, index) => {
+    const sessionId = targets[index];
+    if (sessionId === undefined) return;
+    for (const cell of column.cells) {
+      wanted.set(cellKey({ sessionId, enrollmentId: cell.enrollmentId }), {
+        sessionId,
+        enrollmentId: cell.enrollmentId,
+        statusKey: cell.statusKey,
+        updatedBy: staff.id,
+      });
+    }
+  });
+  const upserts: AttendanceUpsert[] = [];
+  let kept = 0;
+  for (const [key, row] of wanted) {
+    const current = existingMarks.get(key);
+    if (current !== undefined && (!input.overwrite || current === row.statusKey)) kept += 1;
+    else upserts.push(row);
+  }
+
+  const counts = { created: newRows.length, reused: sessionIds.length, written: upserts.length, kept };
+  if (counts.created === 0 && counts.written === 0) return ok(counts);
+
+  await runBatch(db, [
+    ...(newRows.length > 0 ? [db.insert(classSessions).values(newRows)] : []),
+    ...relabelStmts(input.courseId, existingSessions, labels),
+    ...upsertAttendanceStmts(db, upserts, new Date()),
+    auditStmt(db, {
+      courseId: input.courseId,
+      actorType: 'staff',
+      actorId: staff.id,
+      action: 'attendance.import',
+      summary: JSON.stringify({ ...counts, overwrite: input.overwrite }),
+    }),
+  ]);
+  return ok(counts);
+});

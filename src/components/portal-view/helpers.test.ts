@@ -7,6 +7,7 @@ import {
   canStillMissText,
   dayLabel,
   firstName,
+  homeSubtitle,
   predictorComponentIds,
   remainingMarks,
   ruleText,
@@ -154,5 +155,20 @@ describe('small helpers', () => {
   it('finds a first name', () => {
     expect(firstName('Maya Sentinel')).toBe('Maya');
     expect(firstName('  ')).toBe('there');
+  });
+});
+
+describe('homeSubtitle', () => {
+  it('names the teacher when all courses share one', () => {
+    expect(homeSubtitle(1, ['Dr Example Teacher'])).toBe('You are in 1 course right now, taught by Dr Example Teacher.');
+    expect(homeSubtitle(2, ['Dr Example Teacher', ' Dr Example Teacher '])).toBe('You are in 2 courses right now, taught by Dr Example Teacher.');
+  });
+  it('keeps the plain sentence for several teachers or no name', () => {
+    expect(homeSubtitle(2, ['Dr A', 'Dr B'])).toBe('You are in 2 courses right now.');
+    expect(homeSubtitle(1, [''])).toBe('You are in 1 course right now.');
+    expect(homeSubtitle(2, ['Dr A', ''])).toBe('You are in 2 courses right now.');
+  });
+  it('has a fallback with no courses', () => {
+    expect(homeSubtitle(0, [])).toBe('Your marks and attendance will show here.');
   });
 });

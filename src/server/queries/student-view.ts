@@ -71,11 +71,14 @@ export type StudentView = {
     summary: StudentAttendance;
     threshold: number;
     note: string;
+    /** Today in the app time zone (YYYY-MM-DD), or null when the caller did not pass it. */
+    today: string | null;
   };
   components: StudentViewComponent[];
   totals?: { earned: number; possibleSoFar: number };
   grade?: { total: number; rounded: number; letter: string; finalLetter: string; gradePoints: number };
-  adjustments?: Array<{ points: number; reason: string; componentName: string | null }>;
+  /** Newest first. `date` is YYYY-MM-DD. */
+  adjustments?: Array<{ points: number; reason: string; componentName: string | null; date: string }>;
   predictor?: StudentPredictor;
 };
 
@@ -87,7 +90,7 @@ export type StudentView = {
 export function buildStudentView(
   bundle: CourseBundle,
   enrollmentId: string,
-  opts: { institutionName: string },
+  opts: { institutionName: string; /** Today as YYYY-MM-DD in the app time zone, for marking today in the calendar. */ today?: string },
 ): StudentView | null {
   const me = bundle.students.find((s) => s.enrollmentId === enrollmentId);
   if (!me) return null;
@@ -169,6 +172,7 @@ export function buildStudentView(
       summary,
       threshold: bundle.settings.attendance.threshold,
       note: bundle.settings.attendance.note,
+      today: opts.today ?? null,
     };
   }
 
@@ -185,11 +189,16 @@ export function buildStudentView(
   }
 
   if (portal.showAdjustments) {
-    view.adjustments = myAdjustments.map((a) => ({
-      points: a.points,
-      reason: a.reason,
-      componentName: a.componentId === null ? null : (componentNames.get(a.componentId) ?? null),
-    }));
+    // Newest date first; rows with the same date keep the latest created first.
+    view.adjustments = myAdjustments
+      .map((a, index) => ({ a, index }))
+      .sort((x, y) => (x.a.date === y.a.date ? y.index - x.index : x.a.date < y.a.date ? 1 : -1))
+      .map(({ a }) => ({
+        points: a.points,
+        reason: a.reason,
+        componentName: a.componentId === null ? null : (componentNames.get(a.componentId) ?? null),
+        date: a.date,
+      }));
   }
 
   if (portal.showPredictor) {

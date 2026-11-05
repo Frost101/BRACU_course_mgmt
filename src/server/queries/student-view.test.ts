@@ -126,10 +126,10 @@ function makeBundle(options: BundleOptions = {}): CourseBundle {
       { sessionId: 'ses-1', enrollmentId: 'enr-c', statusKey: 'S' },
     ],
     adjustments: [
-      { id: 'adj-mine-visible', enrollmentId: ME, componentId: null, points: 1, visibleToStudent: true, reason: 'Participation bonus visible', integrityCaseId: null, createdAt: 1_780_000_000_000, createdBy: 'staff-1' },
-      { id: 'adj-mine-hidden', enrollmentId: ME, componentId: 'comp-quiz', points: -2, visibleToStudent: false, reason: 'Hidden penalty reason ZZZ', integrityCaseId: 'case-me', createdAt: 1_780_000_000_000, createdBy: 'staff-1' },
-      { id: 'adj-mine-linked', enrollmentId: ME, componentId: 'comp-mid', points: -1, visibleToStudent: false, reason: 'Academic integrity: Integrity Title Alpha', integrityCaseId: 'case-me', createdAt: 1_780_000_000_000, createdBy: 'staff-1' },
-      { id: 'adj-other-visible', enrollmentId: 'enr-b', componentId: null, points: 3, visibleToStudent: true, reason: OTHER_ADJUSTMENT_REASON, integrityCaseId: null, createdAt: 1_780_000_000_000, createdBy: 'staff-1' },
+      { id: 'adj-mine-visible', enrollmentId: ME, componentId: null, points: 1, visibleToStudent: true, reason: 'Participation bonus visible', integrityCaseId: null, date: '2026-10-07', createdAt: 1_780_000_000_000, createdBy: 'staff-1' },
+      { id: 'adj-mine-hidden', enrollmentId: ME, componentId: 'comp-quiz', points: -2, visibleToStudent: false, reason: 'Hidden penalty reason ZZZ', integrityCaseId: 'case-me', date: '2026-10-08', createdAt: 1_780_000_000_000, createdBy: 'staff-1' },
+      { id: 'adj-mine-linked', enrollmentId: ME, componentId: 'comp-mid', points: -1, visibleToStudent: false, reason: 'Academic integrity: Integrity Title Alpha', integrityCaseId: 'case-me', date: '2026-10-08', createdAt: 1_780_000_000_000, createdBy: 'staff-1' },
+      { id: 'adj-other-visible', enrollmentId: 'enr-b', componentId: null, points: 3, visibleToStudent: true, reason: OTHER_ADJUSTMENT_REASON, integrityCaseId: null, date: '2026-10-09', createdAt: 1_780_000_000_000, createdBy: 'staff-1' },
     ],
     integrityCases: [
       { id: 'case-me', enrollmentId: ME, itemId: 'item-q1', title: 'Integrity Title Alpha', similarity: 61, aiPercent: 20, link: 'https://example.edu/similarity/alpha', status: 'penalized', penaltyPoints: 2, penaltyComponentId: 'comp-quiz', note: 'staff only note alpha', createdAt: 1_780_000_000_000, updatedAt: 1_780_000_000_000 },
@@ -315,7 +315,26 @@ describe('buildStudentView portal flags', () => {
   it('shows only visible adjustments, with the component name, and only with showAdjustments', () => {
     expect(view({ portal: { showAdjustments: false } }).adjustments).toBeUndefined();
     const v = view({ portal: { showAdjustments: true } });
-    expect(v.adjustments).toEqual([{ points: 1, reason: 'Participation bonus visible', componentName: null }]);
+    expect(v.adjustments).toEqual([{ points: 1, reason: 'Participation bonus visible', componentName: null, date: '2026-10-07' }]);
+  });
+
+  it('lists adjustments newest date first', () => {
+    const bundle = makeBundle({ portal: { showAdjustments: true } });
+    const base = { enrollmentId: ME, componentId: null, visibleToStudent: true, integrityCaseId: null, createdAt: 1_780_000_000_000, createdBy: 'staff-1' };
+    bundle.adjustments.push(
+      { ...base, id: 'adj-old', points: 2, reason: 'Older', date: '2026-09-01' },
+      { ...base, id: 'adj-new', points: -1, reason: 'Newer', date: '2026-10-20' },
+      { ...base, id: 'adj-tie', points: 3, reason: 'Same day, added later', date: '2026-10-07' },
+    );
+    const v = buildStudentView(bundle, ME, { institutionName: INSTITUTION });
+    expect(v?.adjustments?.map((a) => a.reason)).toEqual(['Newer', 'Same day, added later', 'Participation bonus visible', 'Older']);
+    expect(v?.adjustments?.map((a) => a.date)).toEqual(['2026-10-20', '2026-10-07', '2026-10-07', '2026-09-01']);
+  });
+
+  it('passes today to the attendance block only when given', () => {
+    expect(view({ portal: { showAttendance: true } }).attendance?.today).toBeNull();
+    const withToday = buildStudentView(makeBundle({ portal: { showAttendance: true } }), ME, { institutionName: INSTITUTION, today: '2026-11-05' });
+    expect(withToday?.attendance?.today).toBe('2026-11-05');
   });
 
   it('shows the predictor only with showPredictor', () => {

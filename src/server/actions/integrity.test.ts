@@ -161,16 +161,16 @@ describe('integrity and adjustment actions', () => {
 
   it('creates, pastes, edits, hides and deletes plain adjustments but never touches linked ones', async () => {
     const { course, first, second, foreign, quizId } = await setup();
-    expect(await createAdjustments({ courseId: course.id, enrollmentIds: [first, foreign], componentId: null, points: 1, reason: 'x', visibleToStudent: true })).toEqual({ ok: false, error: 'Not found.' });
-    expect(await createAdjustments({ courseId: course.id, enrollmentIds: [first, second], componentId: quizId, points: 1.5, reason: ' Participation ', visibleToStudent: true })).toEqual({ ok: true, data: { count: 2 } });
-    expect(await pasteAdjustments({ courseId: course.id, componentId: null, defaultReason: '', visibleToStudent: true, rows: [{ enrollmentId: first, points: -1, reason: '' }] })).toMatchObject({ ok: false, fieldErrors: { defaultReason: expect.any(String) } });
-    expect(await pasteAdjustments({ courseId: course.id, componentId: null, defaultReason: 'Late', visibleToStudent: false, rows: [{ enrollmentId: first, points: -1, reason: '' }, { enrollmentId: second, points: 2, reason: 'Great' }] })).toEqual({ ok: true, data: { count: 2 } });
+    expect(await createAdjustments({ courseId: course.id, enrollmentIds: [first, foreign], componentId: null, points: 1, reason: 'x', date: '2026-11-05', visibleToStudent: true })).toEqual({ ok: false, error: 'Not found.' });
+    expect(await createAdjustments({ courseId: course.id, enrollmentIds: [first, second], componentId: quizId, points: 1.5, reason: ' Participation ', date: '2026-11-05', visibleToStudent: true })).toEqual({ ok: true, data: { count: 2 } });
+    expect(await pasteAdjustments({ courseId: course.id, componentId: null, defaultReason: '', date: '2026-11-05', visibleToStudent: true, rows: [{ enrollmentId: first, points: -1, reason: '' }] })).toMatchObject({ ok: false, fieldErrors: { defaultReason: expect.any(String) } });
+    expect(await pasteAdjustments({ courseId: course.id, componentId: null, defaultReason: 'Late', date: '2026-11-05', visibleToStudent: false, rows: [{ enrollmentId: first, points: -1, reason: '' }, { enrollmentId: second, points: 2, reason: 'Great' }] })).toEqual({ ok: true, data: { count: 2 } });
     const all = await testDb.db.select().from(adjustments).where(eq(adjustments.courseId, course.id));
     expect(all).toHaveLength(4);
     expect(all.map((a) => a.reason).sort()).toEqual(['Great', 'Late', 'Participation', 'Participation']);
     const plain = all.find((a) => a.reason === 'Late');
     if (!plain) throw new Error('missing');
-    expect((await updateAdjustment({ courseId: course.id, adjustmentId: plain.id, componentId: quizId, points: -2, reason: 'Very late', visibleToStudent: true })).ok).toBe(true);
+    expect((await updateAdjustment({ courseId: course.id, adjustmentId: plain.id, componentId: quizId, points: -2, reason: 'Very late', date: '2026-11-05', visibleToStudent: true })).ok).toBe(true);
     expect((await setAdjustmentVisible({ courseId: course.id, adjustmentId: plain.id, visible: false })).ok).toBe(true);
     const [after] = await testDb.db.select().from(adjustments).where(eq(adjustments.id, plain.id));
     expect(after).toMatchObject({ points: -2, reason: 'Very late', componentId: quizId, visibleToStudent: false });
@@ -182,7 +182,7 @@ describe('integrity and adjustment actions', () => {
     const refused = { ok: false, error: 'This penalty belongs to an integrity case. Change it in the integrity log.' };
     expect(await deleteAdjustment({ courseId: course.id, adjustmentId: link.id })).toEqual(refused);
     expect(await setAdjustmentVisible({ courseId: course.id, adjustmentId: link.id, visible: false })).toEqual(refused);
-    expect(await updateAdjustment({ courseId: course.id, adjustmentId: link.id, componentId: null, points: -9, reason: 'x', visibleToStudent: true })).toEqual(refused);
+    expect(await updateAdjustment({ courseId: course.id, adjustmentId: link.id, componentId: null, points: -9, reason: 'x', date: '2026-11-05', visibleToStudent: true })).toEqual(refused);
     expect((await deleteAdjustment({ courseId: course.id, adjustmentId: plain.id })).ok).toBe(true);
     expect(await deleteAdjustment({ courseId: course.id, adjustmentId: plain.id })).toEqual({ ok: false, error: 'Not found.' });
   });
@@ -193,7 +193,7 @@ describe('integrity and adjustment actions', () => {
     await assign(testDb.db, course.id, assistant.id, { marks: true, attendance: true });
     const enrollmentId = await enroll(course.id, `C${newId().toUpperCase()}`);
     await createSession('staff', assistant.id, { persistent: true });
-    expect(await createAdjustments({ courseId: course.id, enrollmentIds: [enrollmentId], componentId: null, points: 1, reason: 'x', visibleToStudent: true })).toEqual({ ok: false, error: 'You do not have access to this.' });
+    expect(await createAdjustments({ courseId: course.id, enrollmentIds: [enrollmentId], componentId: null, points: 1, reason: 'x', date: '2026-11-05', visibleToStudent: true })).toEqual({ ok: false, error: 'You do not have access to this.' });
     expect(await createCase(caseInput(course.id, enrollmentId))).toEqual({ ok: false, error: 'You do not have access to this.' });
   });
 });

@@ -10,10 +10,10 @@ import { staff } from '@/lib/db/schema';
 import { runBatch } from '@/lib/db/writes';
 import { emailBudget, isEmailConfigured, sendMail } from '@/lib/email/mailer';
 import { emailChanged, test } from '@/lib/email/templates';
-import { getEnv } from '@/lib/env';
 import { fail, ok } from '@/lib/result';
 import { changeEmailSchema, sendTestEmailSchema, updateProfileNameSchema } from '@/lib/validation/settings';
 import { ownerAction, staffAction } from '@/server/action-kit';
+import { loadBranding } from '@/server/services/email-templates';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -74,7 +74,7 @@ export const changeEmail = staffAction(changeEmailSchema, async ({ input, staff:
   await destroyOtherSessions();
 
   if (isEmailConfigured()) {
-    const content = emailChanged({ institutionName: getEnv().institutionName, name: account.name, newEmail: input.newEmail });
+    const content = emailChanged({ branding: await loadBranding(), name: account.name, newEmail: input.newEmail });
     // A failed notice does not undo the change. sendMail records the failure in the email log.
     await sendMail({ to: oldEmail, ...content }, { courseId: null, kind: 'notice' });
   }
@@ -85,7 +85,7 @@ export const sendTestEmail = ownerAction(sendTestEmailSchema, async ({ staff: me
   if (!isEmailConfigured()) return fail('Email is not set up.');
   const budget = await emailBudget();
   if (budget.remaining < 1) return fail('Daily email limit reached.');
-  const content = test({ institutionName: getEnv().institutionName, name: me.name });
+  const content = test({ branding: await loadBranding(), name: me.name });
   const result = await sendMail({ to: me.email, ...content }, { courseId: null, kind: 'test' });
   if (!result.ok) return fail(result.error ?? 'Could not send the test email.');
   return ok({ sentTo: me.email });

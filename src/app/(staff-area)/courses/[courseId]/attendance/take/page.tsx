@@ -1,13 +1,12 @@
 import { CalendarCheck, CalendarX } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { lecLabel, nextLecNumber } from '@/components/attendance/schedule';
-import { StartClassButton } from '@/components/attendance/start-class-button';
+import { OpenClassForm } from '@/components/attendance/open-class-form';
 import { TakeView } from '@/components/attendance/take-view';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { requireCourseAccess } from '@/lib/auth/guards';
-import { formatDateLong, formatDateShort, todayISO } from '@/lib/dates';
+import { formatDateLong, formatDateShort, isISODate, todayISO } from '@/lib/dates';
 import { getEnv } from '@/lib/env';
 import { routes } from '@/lib/routes';
 import { loadCourseBundle } from '@/server/queries/course-bundle';
@@ -27,17 +26,19 @@ export default async function TakeAttendancePage({
   const bundle = await loadCourseBundle(courseId);
   const sessionParam = typeof query.session === 'string' && query.session !== '' ? query.session : undefined;
   const today = todayISO(getEnv().timezone);
+  // The class chooser links here with ?date= when several classes share a day.
+  const day = typeof query.date === 'string' && isISODate(query.date) ? query.date : today;
 
   let current = sessionParam === undefined ? undefined : bundle.sessions.find((s) => s.id === sessionParam);
   if (sessionParam !== undefined && !current) notFound();
 
   if (!current) {
-    const todays = bundle.sessions.filter((s) => s.date === today);
+    const todays = bundle.sessions.filter((s) => s.date === day);
     if (todays.length === 1) current = todays[0];
     else if (todays.length > 1) {
       return (
         <div className="flex flex-col gap-6">
-          <PageHeader title="Take attendance" description={`${formatDateLong(today)}. There is more than one class today.`} />
+          <PageHeader title="Take attendance" description={`${formatDateLong(day)}. There is more than one class ${day === today ? 'today' : 'on this day'}.`} />
           <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
             {todays.map((s) => (
               <li key={s.id}>
@@ -58,24 +59,26 @@ export default async function TakeAttendancePage({
       );
     } else {
       const recent = bundle.sessions
-        .filter((s) => s.date <= today)
+        .filter((s) => s.date <= day)
         .slice(-4)
         .reverse();
-      const upcoming = bundle.sessions.find((s) => s.date > today);
+      const upcoming = bundle.sessions.find((s) => s.date > day);
       const others = [...(upcoming ? [upcoming] : []), ...recent];
+      const isToday = day === today;
       return (
         <div className="flex flex-col gap-6">
           <PageHeader title="Take attendance" />
           <EmptyState
             icon={<CalendarX />}
-            title="No class today"
-            description={`${formatDateLong(today)}. ${access.readOnly ? 'This course is archived.' : 'Start a class for today, or open another one below.'}`}
+            title={isToday ? 'No class today' : 'No class on this day'}
+            description={`${formatDateLong(day)}. ${access.readOnly ? 'This course is archived.' : 'Pick a date to open or start a class, or open another one below.'}`}
             action={
               access.readOnly ? undefined : (
-                <StartClassButton
+                <OpenClassForm
+                  key={day}
                   courseId={courseId}
-                  date={today}
-                  label={lecLabel(nextLecNumber(bundle.sessions.map((s) => s.label)))}
+                  defaultDate={day}
+                  sessions={bundle.sessions.map((s) => ({ id: s.id, date: s.date, label: s.label, position: s.position }))}
                 />
               )
             }
@@ -141,7 +144,7 @@ export default async function TakeAttendancePage({
     <TakeView
       key={session.id}
       courseId={courseId}
-      session={{ id: session.id, label: session.label, date: session.date }}
+      session={{ id: session.id, label: session.label, date: session.date, topic: session.topic }}
       prevHref={prev ? routes.attendanceTake(courseId, prev.id) : null}
       nextHref={next ? routes.attendanceTake(courseId, next.id) : null}
       students={active.map((s) => ({ enrollmentId: s.enrollmentId, code: s.studentCode, name: s.name }))}

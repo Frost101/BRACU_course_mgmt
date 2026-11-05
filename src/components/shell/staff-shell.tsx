@@ -1,7 +1,6 @@
 import { BookOpen, LayoutDashboard, Plus, Settings } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SignOutButton } from '@/components/auth/sign-out-buttons';
-import { getEnv } from '@/lib/env';
 import { routes } from '@/lib/routes';
 import type { StaffNav } from '@/server/queries/nav';
 import { AdminBanner } from './admin-banner';
@@ -46,7 +45,7 @@ export function StaffShell({ nav, children }: { nav: StaffNav; children: ReactNo
     <AppFrame
       sidebar={
         <SideNav
-          header={<BrandMark subtitle={getEnv().institutionName} />}
+          header={<BrandMark />}
           sections={sectionsFor(nav)}
           footer={
             <div className="flex flex-col gap-2">

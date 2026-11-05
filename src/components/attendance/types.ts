@@ -6,6 +6,7 @@ export type SessionRow = {
   label: string;
   topic: string | null;
   counts: boolean;
+  position: number;
   /** Active students marked present (credit above zero), and active students with any record. */
   present: number;
   marked: number;

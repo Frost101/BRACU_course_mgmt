@@ -1,7 +1,9 @@
 import 'server-only';
 import { cache } from 'react';
 import { eq, sql } from 'drizzle-orm';
+import { todayISO } from '@/lib/dates';
 import { getDb } from '@/lib/db';
+import { getEnv } from '@/lib/env';
 import { adjustments, attendance, classSessions, components, courses, enrollments, integrityCases, items, marks, students } from '@/lib/db/schema';
 import { computeAttendance, type AttendanceResult, type ARecord, type ASession } from '@/lib/attendance';
 import {
@@ -50,7 +52,14 @@ export type CourseBundle = {
   sessions: Array<ASession & { topic: string | null }>;
   attendance: ARecord[];
   adjustments: Array<
-    GAdjustment & { reason: string; integrityCaseId: string | null; createdAt: number; createdBy: string | null }
+    GAdjustment & {
+      reason: string;
+      integrityCaseId: string | null;
+      createdAt: number;
+      createdBy: string | null;
+      /** YYYY-MM-DD: the date the teacher chose, or the day it was created (APP_TIMEZONE) for older rows. */
+      date: string;
+    }
   >;
   integrityCases: Array<{
     id: string;
@@ -167,6 +176,7 @@ async function load(courseId: string): Promise<CourseBundle> {
           points: adjustments.points,
           visibleToStudent: adjustments.visibleToStudent,
           reason: adjustments.reason,
+          date: adjustments.date,
           integrityCaseId: adjustments.integrityCaseId,
           createdAt: adjustments.createdAt,
           createdBy: adjustments.createdBy,
@@ -230,7 +240,11 @@ async function load(courseId: string): Promise<CourseBundle> {
     marks: markRows,
     sessions: sessionRows,
     attendance: attendanceRows,
-    adjustments: adjustmentRows.map((a) => ({ ...a, createdAt: a.createdAt.getTime() })),
+    adjustments: adjustmentRows.map((a) => ({
+      ...a,
+      date: a.date ?? todayISO(getEnv().timezone, a.createdAt.getTime()),
+      createdAt: a.createdAt.getTime(),
+    })),
     integrityCases: caseRows.map((c) => ({ ...c, createdAt: c.createdAt.getTime(), updatedAt: c.updatedAt.getTime() })),
   };
 }

@@ -1,11 +1,12 @@
 'use client';
 
-import { ArrowLeft, CheckCheck, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, CheckCheck, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { iconButtonClasses } from '@/components/ui/button-styles';
+import { IconButton } from '@/components/ui/icon-button';
 import { SaveStatus } from '@/components/ui/save-status';
 import { SearchInput } from '@/components/ui/search-input';
 import { StatusChip } from '@/components/ui/status-chip';
@@ -16,6 +17,7 @@ import { routes } from '@/lib/routes';
 import { saveAttendanceBatch } from '@/server/actions/attendance';
 import { cn } from '@/components/ui/cn';
 import { matchesStudent, splitStudentCode, typeCode } from './keys';
+import { SessionDialog } from './session-dialog';
 import type { RosterStudent, StatusOption } from './types';
 
 const TYPE_RESET_MS = 800;
@@ -95,7 +97,7 @@ export function TakeView({
   readOnly,
 }: {
   courseId: string;
-  session: { id: string; label: string; date: string };
+  session: { id: string; label: string; date: string; topic: string | null };
   prevHref: string | null;
   nextHref: string | null;
   students: RosterStudent[];
@@ -107,6 +109,7 @@ export function TakeView({
   const [marks, setMarks] = useState<Record<string, string>>(initial);
   const [query, setQuery] = useState('');
   const [unmarkedOnly, setUnmarkedOnly] = useState(false);
+  const [editing, setEditing] = useState(false);
   const typed = useRef<{ buffer: string; timer: number | undefined }>({ buffer: '', timer: undefined });
 
   const queue = useAutosaveQueue<string | null>({
@@ -225,6 +228,9 @@ export function TakeView({
             <h1 className="truncate text-lg leading-6 font-semibold tracking-tight text-fg">{session.label}</h1>
             <p className="tnum truncate text-[13px] leading-4 text-fg-muted">{formatDateLong(session.date)}</p>
           </div>
+          {readOnly ? null : (
+            <IconButton label="Edit class" icon={<Pencil aria-hidden="true" />} onClick={() => setEditing(true)} />
+          )}
           {prevHref ? (
             <Link href={prevHref} aria-label="Previous class" title="Previous class" className={navButton}>
               <ChevronLeft aria-hidden="true" />
@@ -317,6 +323,13 @@ export function TakeView({
           ))}
         </ul>
       )}
+      {editing ? (
+        <SessionDialog
+          courseId={courseId}
+          draft={{ id: session.id, date: session.date, label: session.label, topic: session.topic ?? '' }}
+          onClose={() => setEditing(false)}
+        />
+      ) : null}
     </div>
   );
 }

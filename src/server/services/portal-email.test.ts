@@ -4,6 +4,7 @@ import { applySendResults, countRows, planSends, type Recipient } from './portal
 const recipient = (id: string, over: Partial<Recipient> = {}): Recipient => ({
   enrollmentId: id,
   studentId: `stu-${id}`,
+  studentCode: `2430${id}`,
   name: `Student ${id}`,
   email: `${id}@example.edu`,
   status: 'active',

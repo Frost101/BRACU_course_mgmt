@@ -1,5 +1,6 @@
 // Client-safe: Zod schemas for the adjustments actions.
 import { z } from 'zod';
+import { addDays, isISODate } from '@/lib/dates';
 
 export const POINTS_LIMIT = 1000;
 export const MAX_BATCH_STUDENTS = 500;
@@ -25,6 +26,16 @@ const reasonSchema = z
   .min(1, 'Enter a reason.')
   .max(REASON_LIMIT, `Use ${REASON_LIMIT} characters or fewer.`);
 
+export const MIN_DATE = '2000-01-01';
+const MAX_DAYS_AHEAD = 366;
+
+/** A real calendar date, from 2000 to a year from now. */
+export const dateSchema = z
+  .string({ error: 'Enter a valid date.' })
+  .refine(isISODate, 'Enter a valid date.')
+  .refine((value) => value >= MIN_DATE, 'Use a date from 2000 onward.')
+  .refine((value) => value <= addDays(new Date().toISOString().slice(0, 10), MAX_DAYS_AHEAD), 'Use a date within the next year.');
+
 /** null means the course total. */
 const targetSchema = idSchema.nullable();
 
@@ -37,6 +48,7 @@ export const createAdjustmentsSchema = z.object({
   componentId: targetSchema,
   points: pointsSchema,
   reason: reasonSchema,
+  date: dateSchema,
   visibleToStudent: z.boolean(),
 });
 
@@ -45,6 +57,7 @@ export const pasteAdjustmentsSchema = z
     courseId: idSchema,
     componentId: targetSchema,
     defaultReason: z.string().trim().max(REASON_LIMIT, `Use ${REASON_LIMIT} characters or fewer.`),
+    date: dateSchema,
     visibleToStudent: z.boolean(),
     rows: z
       .array(
@@ -69,6 +82,7 @@ export const updateAdjustmentSchema = z.object({
   componentId: targetSchema,
   points: pointsSchema,
   reason: reasonSchema,
+  date: dateSchema,
   visibleToStudent: z.boolean(),
 });
 

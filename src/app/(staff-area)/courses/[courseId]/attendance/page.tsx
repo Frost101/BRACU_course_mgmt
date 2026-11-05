@@ -32,6 +32,7 @@ export default async function AttendancePage({
       label: session.label,
       topic: session.topic,
       counts: session.counts,
+      position: session.position,
       present: stat?.present ?? 0,
       marked: stat?.marked ?? 0,
       recordCount,

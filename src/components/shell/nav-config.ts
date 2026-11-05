@@ -40,6 +40,7 @@ export type SettingsTabDef = {
 export const SETTINGS_TABS: readonly SettingsTabDef[] = [
   { key: 'account', label: 'Account', ownerOnly: false, href: routes.accountSettings, exact: true },
   { key: 'staff', label: 'Staff', ownerOnly: true, href: routes.settingsStaff },
+  { key: 'emails', label: 'Email templates', ownerOnly: true, href: routes.settingsEmails },
   { key: 'backup', label: 'Backup', ownerOnly: true, href: routes.settingsBackup },
 ];
 

@@ -27,7 +27,7 @@ export function StudentCourseView({ view, headingAs = 'h1' }: { view: StudentVie
   const { course, flags } = view;
   const withComponents = view.components.filter((c) => c.items.length > 0);
   const percent = view.attendance?.summary.percent ?? null;
-  const subtitle = [`Section ${course.section}`, course.semester, course.facultyName].filter((part) => part !== '').join(' · ');
+  const subtitle = [`Section ${course.section}`, course.semester, course.facultyName.trim() === '' ? '' : `Taught by ${course.facultyName.trim()}`].filter((part) => part !== '').join(' · ');
   const tileCount = (view.totals ? 1 : 0) + (view.attendance ? 1 : 0) + (view.grade ? 1 : 0);
   const showPredictor = view.predictor !== undefined && view.status === 'active';
 

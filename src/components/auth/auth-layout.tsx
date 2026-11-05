@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { BrandMark } from '@/components/shell/brand-mark';
 import { ThemeToggle } from '@/components/shell/theme-toggle';
-import { getEnv } from '@/lib/env';
 
 export type AuthLayoutProps = {
   title: string;
@@ -18,7 +17,6 @@ export type AuthLayoutProps = {
  * One column below that.
  */
 export function AuthLayout({ title, description, children, footer, width = 'sm' }: AuthLayoutProps) {
-  const institution = getEnv().institutionName;
   return (
     <div className="grid min-h-dvh bg-canvas lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <aside className="relative isolate hidden overflow-hidden bg-linear-to-br from-blue-800 via-blue-700 to-blue-500 text-on-primary lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16 dark:from-blue-950 dark:via-blue-900 dark:to-blue-700">
@@ -37,15 +35,14 @@ export function AuthLayout({ title, description, children, footer, width = 'sm' 
           <BrandMark size={30} withText={false} />
         </span>
         <div>
-          <p className="text-xs font-semibold tracking-widest text-blue-100 uppercase">{institution}</p>
-          <p className="mt-3 text-4xl leading-tight font-semibold tracking-tight xl:text-5xl">Course Portal</p>
+          <p className="text-4xl leading-tight font-semibold tracking-tight xl:text-5xl">Course Portal</p>
           <p className="mt-4 max-w-sm text-base leading-7 text-blue-100">Attendance, marks and results for your courses.</p>
         </div>
       </aside>
 
       <div className="relative flex min-w-0 flex-col bg-canvas-subtle px-4 py-6 sm:px-8">
         <div className="flex items-center justify-between lg:justify-end">
-          <BrandMark subtitle={institution} className="lg:hidden" />
+          <BrandMark className="lg:hidden" />
           <ThemeToggle />
         </div>
         <div className="flex flex-1 items-center justify-center py-8 sm:py-12">

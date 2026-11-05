@@ -14,6 +14,7 @@ export type CourseCardData = {
   title: string;
   section: string;
   semester: string;
+  facultyName: string;
   withdrawn: boolean;
   attendance: { percent: number | null; tone: BandTone | null; label: string | null } | null;
   marks: { earned: number; possible: number } | null;
@@ -45,6 +46,7 @@ export async function loadStudentCourses(studentId: string): Promise<{ current: 
         title: view.course.title,
         section: view.course.section,
         semester: view.course.semester,
+        facultyName: view.course.facultyName.trim(),
         withdrawn: view.status === 'withdrawn',
         attendance: view.attendance
           ? {

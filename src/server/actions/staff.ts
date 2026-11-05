@@ -8,12 +8,12 @@ import { authSessions, courses, courseStaff, staff } from '@/lib/db/schema';
 import { runBatch, type Stmt } from '@/lib/db/writes';
 import { appLink, isEmailConfigured, sendMail } from '@/lib/email/mailer';
 import { staffWelcome } from '@/lib/email/templates';
-import { getEnv } from '@/lib/env';
 import { newId } from '@/lib/ids';
 import { fail, ok } from '@/lib/result';
 import { routes } from '@/lib/routes';
 import { createAssistantSchema, setAssistantCoursesSchema, setStaffActiveSchema, staffIdSchema } from '@/lib/validation/settings';
 import { ownerAction } from '@/server/action-kit';
+import { loadBranding } from '@/server/services/email-templates';
 
 const NOT_FOUND = 'Not found.';
 
@@ -57,7 +57,7 @@ export const createAssistant = ownerAction(createAssistantSchema, async ({ input
   const link = appLink(routes.staffLogin());
   if (input.sendEmail && isEmailConfigured() && link !== null) {
     const content = staffWelcome({
-      institutionName: getEnv().institutionName,
+      branding: await loadBranding(),
       name: input.name,
       email: input.email,
       password,

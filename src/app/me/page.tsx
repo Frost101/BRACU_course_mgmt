@@ -1,6 +1,6 @@
 import { BookOpen } from 'lucide-react';
 import { CourseCard } from '@/components/portal-view/course-card';
-import { firstName, pluralize } from '@/components/portal-view/helpers';
+import { firstName, homeSubtitle } from '@/components/portal-view/helpers';
 import { loadStudentCourses } from '@/components/portal-view/student-courses';
 import { EmptyState } from '@/components/ui/empty-state';
 import { HeroCard } from '@/components/ui/hero-card';
@@ -16,11 +16,10 @@ export default async function StudentHomePage() {
     <div className="flex flex-col gap-8">
       <HeroCard
         title={`Hi ${firstName(student.name)}`}
-        subtitle={
-          current.length > 0
-            ? `You are in ${current.length} ${pluralize(current.length, 'course')} right now.`
-            : 'Your marks and attendance will show here.'
-        }
+        subtitle={homeSubtitle(
+          current.length,
+          current.map((c) => c.facultyName),
+        )}
       />
 
       <section aria-labelledby="your-courses" className="flex flex-col gap-4">
