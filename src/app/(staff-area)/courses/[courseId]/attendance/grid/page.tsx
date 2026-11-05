@@ -8,6 +8,7 @@ import { requireCourseAccess } from '@/lib/auth/guards';
 import { todayISO } from '@/lib/dates';
 import { getEnv } from '@/lib/env';
 import { routes } from '@/lib/routes';
+import { compareStudentCodes } from '@/lib/students';
 import { loadCourseBundle } from '@/server/queries/course-bundle';
 
 export const metadata = { title: 'Attendance grid' };
@@ -70,12 +71,14 @@ export default async function AttendanceGridPage({
       ) : (
         <GridView
           courseId={courseId}
-          students={bundle.students.map((s) => ({
-            enrollmentId: s.enrollmentId,
-            code: s.studentCode,
-            name: s.name,
-            withdrawn: s.status === 'withdrawn',
-          }))}
+          students={bundle.students
+            .map((s) => ({
+              enrollmentId: s.enrollmentId,
+              code: s.studentCode,
+              name: s.name,
+              withdrawn: s.status === 'withdrawn',
+            }))
+            .sort((a, b) => compareStudentCodes(a.code, b.code))}
           sessions={sessions}
           initial={initial}
           config={bundle.settings.attendance}

@@ -188,3 +188,61 @@ describe('computeComponentScore: empty components, caps, decimals, adjustments',
     expect(r.score).toBe(10);
   });
 });
+
+describe('computeComponentScore: points on a component are marks of that component', () => {
+  it('weights quiz points like the quizzes: best 3 of 4 out of 20, weight 15', () => {
+    const component = comp('quiz', { weight: 15, aggregation: 'best_n', bestN: 3 });
+    const items = [1, 2, 3, 4].map((n) => item(`q${n}`, 'quiz', 20, { position: n }));
+    const marks = { q1: 16, q2: 18, q3: 14, q4: 10 }; // best 3 = 48, and 48 / 4 = 12
+    expect(computeComponentScore({ component, items, marks, adjustments: [], audience: 'staff' }).score).toBe(12);
+    const r = computeComponentScore({ component, items, marks, adjustments: [adj('b', 2, { componentId: 'quiz' })], audience: 'staff' });
+    expect(r.score).toBe(12.5); // (48 + 2) / 4
+    expect(r.adjustment).toBe(0.5);
+  });
+
+  it('weights midterm points like the questions: out of 30, weight 25, 2 decimals', () => {
+    const component = comp('mid', { weight: 25, decimals: 2 });
+    const items = [item('m1', 'mid', 12, { position: 0 }), item('m2', 'mid', 10, { position: 1 }), item('m3', 'mid', 8, { position: 2 })];
+    const r = computeComponentScore({ component, items, marks: { m1: 10, m2: 8, m3: 6 }, adjustments: [adj('b', 2, { componentId: 'mid' })], audience: 'staff' });
+    expect(r.score).toBe(21.67); // ROUND((24 + 2) * 25 / 30, 2)
+  });
+
+  it('adds final points next to the grace marks, with no cap', () => {
+    const component = comp('final', { weight: 40, decimals: 2, capAtWeight: false });
+    const items = [
+      item('f1', 'final', 13, { position: 0 }),
+      item('f2', 'final', 20, { position: 1 }),
+      item('f3', 'final', 12, { position: 2 }),
+      item('grace', 'final', 2, { position: 3, kind: 'bonus' }),
+    ];
+    const marks = { f1: 13, f2: 20, f3: 12, grace: 2 };
+    const r = computeComponentScore({ component, items, marks, adjustments: [adj('b', 1, { componentId: 'final' })], audience: 'staff' });
+    expect(r.score).toBe(42.67); // ROUND((45 + 2 + 1) * 40 / 45, 2)
+  });
+
+  it('takes a penalty from the assignment marks before weighting', () => {
+    const component = comp('asg', { weight: 5, decimals: 2 });
+    const items = [item('a1', 'asg', 10, { position: 0 }), item('a2', 'asg', 10, { position: 1 })];
+    const r = computeComponentScore({ component, items, marks: { a1: 8, a2: 9 }, adjustments: [adj('p', -2, { componentId: 'asg' })], audience: 'staff' });
+    expect(r.score).toBe(3.75); // ROUND((17 - 2) / 4, 2)
+  });
+
+  it('weights points on an average component by the total of its max marks', () => {
+    const component = comp('lab', { weight: 10, aggregation: 'average' });
+    const items = [item('l1', 'lab', 5, { position: 0 }), item('l2', 'lab', 5, { position: 1 })];
+    const r = computeComponentScore({ component, items, marks: { l1: 4, l2: 3 }, adjustments: [adj('b', 1, { componentId: 'lab' })], audience: 'staff' });
+    expect(r.score).toBe(8); // 10 * (0.8 + 0.6) / 2 = 7, plus 1 * 10 / 10
+  });
+
+  it('counts points as they are while the component has no items', () => {
+    const r = computeComponentScore({ component: comp('p', { weight: 15 }), items: [], marks: {}, adjustments: [adj('b', 2, { componentId: 'p' })], audience: 'staff' });
+    expect(r.score).toBe(2);
+  });
+
+  it('still caps at the weight', () => {
+    const component = comp('quiz', { weight: 15, aggregation: 'best_n', bestN: 3 });
+    const items = [1, 2, 3].map((n) => item(`q${n}`, 'quiz', 20, { position: n }));
+    const r = computeComponentScore({ component, items, marks: { q1: 20, q2: 19, q3: 20 }, adjustments: [adj('b', 5, { componentId: 'quiz' })], audience: 'staff' });
+    expect(r.score).toBe(15); // (59 + 5) / 4 = 16, capped
+  });
+});

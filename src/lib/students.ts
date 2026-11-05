@@ -57,3 +57,8 @@ export function normalizeSemester(raw: string): string {
   }
   return text;
 }
+
+/** Orders students by ID as numbers when both are digits (so 8 and 10 digit IDs sort sensibly), else as text. */
+export function compareStudentCodes(a: string, b: string): number {
+  return a.localeCompare(b, 'en', { numeric: true });
+}

@@ -103,6 +103,22 @@ function baseFor(component: GComponent, own: GItem[], audience: Audience, marks:
   return regular.length === 0 || maxAll <= 0 ? { ...result, base: 0, possibleSoFar: 0 } : result;
 }
 
+/**
+ * The raw marks a component is out of, so points added to it can be weighted like its items. Sum and
+ * average: the total of the regular items' max marks. Best N: N times the average max mark (best 3 of
+ * 4 quizzes out of 20 is out of 60, which the sheet divides by 4 for a weight of 15). Zero without
+ * regular items.
+ */
+export function componentOutOf(component: GComponent, regular: GItem[]): number {
+  const maxAll = regular.reduce((acc, i) => acc + i.maxMarks, 0);
+  if (regular.length === 0 || maxAll <= 0) return 0;
+  if (component.aggregation === 'best_n') {
+    const n = Math.max(1, component.bestN ?? regular.length);
+    return (n * maxAll) / regular.length;
+  }
+  return maxAll;
+}
+
 export function isAdjustmentVisible(adjustment: GAdjustment, audience: Audience): boolean {
   return audience === 'staff' || adjustment.visibleToStudent;
 }
@@ -112,11 +128,15 @@ export function computeComponentScore(input: ComponentScoreInput): ComponentResu
   const own = input.items.filter((i) => i.componentId === component.id).sort(byPosition);
   const { base, possibleSoFar, items } = baseFor(component, own, audience, marks);
 
-  const adjustment = clean(
+  // Points on a component are marks of that component, so they are weighted like its items: +2 on
+  // best 3 of 4 quizzes out of 20 (weight 15) adds 2 * 15 / 60 = 0.5. Without items they count as is.
+  const points = clean(
     input.adjustments
       .filter((a) => a.componentId === component.id && isAdjustmentVisible(a, audience))
       .reduce((acc, a) => acc + a.points, 0),
   );
+  const outOf = componentOutOf(component, own.filter((i) => i.kind === 'regular'));
+  const adjustment = outOf > 0 ? clean((points * component.weight) / outOf) : points;
 
   const raw = base + adjustment;
   const clamped = component.capAtWeight ? Math.min(Math.max(raw, 0), component.weight) : Math.max(raw, 0);

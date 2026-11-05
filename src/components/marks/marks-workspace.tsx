@@ -13,6 +13,7 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
 } from 'react';
+import { matchesStudent } from '@/components/attendance/keys';
 import { ruleSummary } from '@/components/assessments/rules';
 import { buttonClasses } from '@/components/ui/button-styles';
 import { useConfirm } from '@/components/ui/confirm';
@@ -20,6 +21,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Menu, type MenuItem } from '@/components/ui/menu';
 import { PageHeader } from '@/components/ui/page-header';
 import { SaveStatus } from '@/components/ui/save-status';
+import { SearchInput } from '@/components/ui/search-input';
 import { Tabs } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/toast';
 import { useAction } from '@/components/ui/use-action';
@@ -71,6 +73,9 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [pasteFor, setPasteFor] = useState<GridItem | null>(null);
   const [fillFor, setFillFor] = useState<GridItem | null>(null);
+  const [query, setQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const lastCol = useRef(0);
 
   const stateRef = useRef(state);
   useEffect(() => {
@@ -79,6 +84,13 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
 
   const activeStudents = useMemo(() => students.filter((student) => !student.withdrawn), [students]);
   const activeIds = useMemo(() => activeStudents.map((student) => student.enrollmentId), [activeStudents]);
+  // The search narrows the rows. Editing, moving and pasting work on the rows that are shown.
+  const shownStudents = useMemo(
+    () => students.filter((student) => matchesStudent({ name: student.name, code: student.studentCode }, query)),
+    [students, query],
+  );
+  const shownActive = useMemo(() => shownStudents.filter((student) => !student.withdrawn), [shownStudents]);
+  const positionOf = useMemo(() => new Map(students.map((student, index) => [student.enrollmentId, index + 1])), [students]);
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const editable = !readOnly;
 
@@ -149,8 +161,8 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
   const inputs = useRef(new Map<string, HTMLInputElement>());
   const original = useRef<Original | null>(null);
   const dims = useMemo(
-    () => ({ rows: activeStudents.length, cols: items.length }),
-    [activeStudents.length, items.length],
+    () => ({ rows: shownActive.length, cols: items.length }),
+    [shownActive.length, items.length],
   );
 
   const register = useCallback((row: number, col: number, element: HTMLInputElement | null) => {
@@ -168,12 +180,13 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
   );
 
   const onFocusCell = useCallback((enrollmentId: string, item: GridItem) => {
+    lastCol.current = Math.max(0, items.findIndex((entry) => entry.id === item.id));
     original.current = {
       enrollmentId,
       itemId: item.id,
       value: stateRef.current.marks[enrollmentId]?.[item.id] ?? null,
     };
-  }, []);
+  }, [items]);
 
   const onBlurCell = useCallback((enrollmentId: string, itemId: string) => {
     dispatch({ type: 'blur', enrollmentId, itemId });
@@ -207,6 +220,13 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
         dispatch({ type: 'apply', cells: [{ enrollmentId, itemId: item.id, value: saved.value }] });
         return;
       }
+      if (event.key === 'Enter' && !event.shiftKey && query !== '' && pos.row >= dims.rows - 1) {
+        // Searching one student at a time: back to the search box, ready for the next ID.
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        return;
+      }
       if (!isNavKey(event.key)) return;
       const input = event.currentTarget;
       if (event.key === 'ArrowLeft' && input.selectionStart !== 0) return;
@@ -214,21 +234,21 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
       event.preventDefault();
       focusCell(moveCell(pos, event.key, dims, event.shiftKey));
     },
-    [commit, dims, focusCell],
+    [commit, dims, focusCell, query],
   );
 
   const applyCells = useCallback(
     (cells: Array<{ row: number; col: number; value: number | null }>) => {
       const resolved: Array<{ enrollmentId: string; itemId: string; value: number | null }> = [];
       for (const cell of cells) {
-        const student = activeStudents[cell.row];
+        const student = shownActive[cell.row];
         const item = items[cell.col];
         if (student && item) resolved.push({ enrollmentId: student.enrollmentId, itemId: item.id, value: cell.value });
       }
       for (const cell of resolved) commit(cell.enrollmentId, cell.itemId, cell.value);
       dispatch({ type: 'apply', cells: resolved });
     },
-    [activeStudents, items, commit],
+    [shownActive, items, commit],
   );
 
   const onPasteCell = useCallback(
@@ -239,9 +259,9 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
       const plan = planPaste({
         block,
         start: pos,
-        rowCount: activeStudents.length,
+        rowCount: shownActive.length,
         columns: items.map((item) => ({ name: item.name, max: item.maxMarks })),
-        rowLabels: activeStudents.map((student) => student.name),
+        rowLabels: shownActive.map((student) => student.name),
       });
       if (!plan.ok) {
         toast.error(plan.error);
@@ -252,7 +272,7 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
         toast.info('Part of the pasted block did not fit in the grid and was left out.');
       }
     },
-    [activeStudents, items, applyCells, toast],
+    [shownActive, items, applyCells, toast],
   );
 
   const handlers = useMemo<CellHandlers>(
@@ -466,10 +486,23 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
         />
       ) : (
         <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px] text-fg-muted">
-            <p className="hidden sm:block">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-fg-muted">
+            <SearchInput
+              ref={searchRef}
+              value={query}
+              onChange={setQuery}
+              placeholder="Search name or ID"
+              aria-label="Search students by name or ID"
+              className="w-full sm:w-72"
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== 'ArrowDown') return;
+                event.preventDefault();
+                if (shownActive.length > 0) focusCell({ row: 0, col: Math.min(lastCol.current, items.length - 1) });
+              }}
+            />
+            <p className="hidden min-w-0 flex-1 lg:block">
               {editable
-                ? 'Enter or the arrow keys move between cells. Esc undoes a cell. You can paste a block from a sheet.'
+                ? 'Type an ID and press Enter to jump to that student, then Enter again for the next one. Arrow keys move between cells, Esc undoes a cell, and you can paste a block from a sheet.'
                 : 'This course is archived, so marks cannot be changed.'}
             </p>
             {invalid > 0 ? (
@@ -483,12 +516,12 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
             <table className="w-full border-separate border-spacing-0 text-left text-sm">
               <GridHead items={items} published={published} weight={component.weight} renderMenu={renderMenu} />
               <tbody>
-                {students.map((student, index) => (
+                {shownStudents.map((student, index) => (
                   <GridRow
                     key={student.enrollmentId}
                     student={student}
                     rowIndex={student.withdrawn ? -1 : index}
-                    position={index + 1}
+                    position={positionOf.get(student.enrollmentId) ?? index + 1}
                     items={items}
                     marks={state.marks[student.enrollmentId]}
                     drafts={state.drafts[student.enrollmentId]}
@@ -499,6 +532,13 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
                     handlers={handlers}
                   />
                 ))}
+                {shownStudents.length === 0 ? (
+                  <tr>
+                    <td colSpan={items.length + 4} className="px-4 py-10 text-center text-sm text-fg-muted">
+                      No students match.
+                    </td>
+                  </tr>
+                ) : null}
               </tbody>
               <GridFoot
                 items={items}

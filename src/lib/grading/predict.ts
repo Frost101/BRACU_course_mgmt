@@ -62,8 +62,10 @@ function hypothetical(input: PredictInput, pcts: PredictPcts) {
     if (!own.some((i) => i.kind === 'regular')) {
       const id = `${SYNTHETIC_PREFIX}${component.id}`;
       components.push({ ...component, aggregation: 'sum' });
-      items.push({ id, componentId: component.id, name: '', maxMarks: 1, kind: 'regular', published: true, position: 0 });
-      marks[id] = pct;
+      // Out of the weight, so adjustment points count as they are, the same as without the stand-in item.
+      const outOf = component.weight > 0 ? component.weight : 1;
+      items.push({ id, componentId: component.id, name: '', maxMarks: outOf, kind: 'regular', published: true, position: 0 });
+      marks[id] = pct * outOf;
       continue;
     }
 

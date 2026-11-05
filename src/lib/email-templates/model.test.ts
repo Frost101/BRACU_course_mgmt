@@ -34,7 +34,7 @@ describe('defaults', () => {
 
   it('list inline placeholders before the two block placeholders', () => {
     const names = placeholdersFor('marks').map((p) => p.name);
-    expect(names).toEqual(expect.arrayContaining(['name', 'first_name', 'student_id', 'course', 'course_code', 'course_title', 'section', 'semester', 'teacher', 'link', 'item', 'mark', 'max', 'average', 'details', 'button']));
+    expect(names).toEqual(expect.arrayContaining(['name', 'first_name', 'student_id', 'course', 'course_code', 'course_title', 'section', 'semester', 'teacher', 'link', 'item', 'mark', 'max', 'details', 'button']));
     expect(names.slice(-2)).toEqual(['details', 'button']);
     expect(placeholdersFor('attendance').map((p) => p.name)).toEqual(expect.arrayContaining(['percent', 'threshold', 'can_miss']));
     expect(placeholdersFor('credentials').map((p) => p.name)).not.toContain('item');

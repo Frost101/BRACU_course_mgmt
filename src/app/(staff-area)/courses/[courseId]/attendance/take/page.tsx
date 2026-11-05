@@ -9,6 +9,7 @@ import { requireCourseAccess } from '@/lib/auth/guards';
 import { formatDateLong, formatDateShort, isISODate, todayISO } from '@/lib/dates';
 import { getEnv } from '@/lib/env';
 import { routes } from '@/lib/routes';
+import { compareStudentCodes } from '@/lib/students';
 import { loadCourseBundle } from '@/server/queries/course-bundle';
 
 export const metadata = { title: 'Take attendance' };
@@ -147,7 +148,9 @@ export default async function TakeAttendancePage({
       session={{ id: session.id, label: session.label, date: session.date, topic: session.topic }}
       prevHref={prev ? routes.attendanceTake(courseId, prev.id) : null}
       nextHref={next ? routes.attendanceTake(courseId, next.id) : null}
-      students={active.map((s) => ({ enrollmentId: s.enrollmentId, code: s.studentCode, name: s.name }))}
+      students={active
+        .map((s) => ({ enrollmentId: s.enrollmentId, code: s.studentCode, name: s.name }))
+        .sort((a, b) => compareStudentCodes(a.code, b.code))}
       initial={initial}
       statuses={config.statuses.map((s) => ({ key: s.key, code: s.code, label: s.label, color: s.color }))}
       presentKey={config.presentKey}

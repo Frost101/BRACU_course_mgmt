@@ -35,8 +35,11 @@ function TargetSelect({
   label?: string;
   error?: string;
 }) {
+  const name = components.find((component) => component.id === value)?.name;
+  // Points on a component are marks of that component, weighted like its items (see computeComponentScore).
+  const hint = name === undefined ? 'Added to the course total as they are.' : `Counted as ${name} marks, before weighting.`;
   return (
-    <Field label={label} error={error}>
+    <Field label={label} hint={hint} error={error}>
       <Select value={value} onChange={(event) => onChange(event.target.value)}>
         <option value={TOTAL_VALUE}>Course total</option>
         {components.map((component) => (

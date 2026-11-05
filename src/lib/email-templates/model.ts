@@ -103,7 +103,6 @@ const KIND_PLACEHOLDERS: Record<TemplateKind, PlaceholderInfo[]> = {
     { name: 'item', description: 'Assessment item name', block: false },
     { name: 'mark', description: 'The mark, for example 8 out of 10, or Not entered', block: false },
     { name: 'max', description: 'Maximum marks for the item', block: false },
-    { name: 'average', description: 'Class average, empty when it is not shown', block: false },
   ],
   report: [],
   attendance: [
@@ -115,7 +114,7 @@ const KIND_PLACEHOLDERS: Record<TemplateKind, PlaceholderInfo[]> = {
 
 const DETAILS_DESCRIPTIONS: Record<TemplateKind, string> = {
   credentials: 'Login block: student ID, email and the password box',
-  marks: 'Rows with the item, the mark and the class average',
+  marks: 'Rows with the item and the mark',
   report: 'Attendance rows and the table of marks',
   attendance: 'Rows with attendance and the required percent',
 };

@@ -30,7 +30,7 @@ export type AttendanceRemark = { percent: number | null; remark: string | null; 
 
 export type StudentEmailData =
   | (Common & { kind: 'credentials'; email: string | null; password: string })
-  | (Common & { kind: 'marks'; itemName: string; score: number | null; max: number; classAverage: number | null })
+  | (Common & { kind: 'marks'; itemName: string; score: number | null; max: number })
   | (Common & {
       kind: 'report';
       attendance: AttendanceRemark | null;
@@ -70,7 +70,6 @@ function valuesOf(data: StudentEmailData): Map<string, string> {
     values.set('item', data.itemName);
     values.set('mark', markText(data.score, data.max));
     values.set('max', fmt(data.max));
-    values.set('average', data.classAverage === null ? '' : `${fmt(data.classAverage)} out of ${fmt(data.max)}`);
   }
   if (data.kind === 'attendance') {
     values.set('percent', data.percent === null ? 'below the limit' : `${fmt(data.percent, 1)}%`);
@@ -95,7 +94,6 @@ function detailsOf(data: StudentEmailData): Block[] {
         { label: 'Item', value: data.itemName },
         { label: 'Your mark', value: markText(data.score, data.max) },
       ];
-      if (data.classAverage !== null) rows.push({ label: 'Class average', value: `${fmt(data.classAverage)} out of ${fmt(data.max)}` });
       return [{ kind: 'lines', rows }];
     }
     case 'report': {

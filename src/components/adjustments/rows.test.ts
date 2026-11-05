@@ -9,7 +9,7 @@ const students = [
 ];
 
 describe('buildAdjustmentRows', () => {
-  it('shows the applied change only when the component cap reduces it', () => {
+  it('shows the applied change when weighting or the cap makes it differ from the points', () => {
     const rows = buildAdjustmentRows({
       students,
       components: [quiz],
@@ -26,9 +26,10 @@ describe('buildAdjustmentRows', () => {
     });
     // Newest date first, then newest created.
     expect(rows.map((row) => row.id)).toEqual(['a3', 'a1', 'a2']);
-    // 9/10 of 15 is 13.5, so +3 only adds 1.5.
+    // 9/10 of 15 is 13.5. +3 marks out of 10 would add 4.5, but the cap of 15 leaves 1.5.
     expect(rows[1]).toMatchObject({ applied: 1.5, targetLabel: 'Quiz', withdrawn: false, date: '2026-10-04', dateLabel: '04 Oct' });
-    expect(rows[2]).toMatchObject({ applied: null, withdrawn: true });
+    // +2 marks out of 10 on a component worth 15 add 3.
+    expect(rows[2]).toMatchObject({ applied: 3, withdrawn: true });
     expect(rows[0]).toMatchObject({ applied: null, targetLabel: 'Course total', caseId: 'k1', dateLabel: '05 Oct' });
   });
 });

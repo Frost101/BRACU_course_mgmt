@@ -20,7 +20,6 @@ const marks = (over: Partial<Extract<StudentEmailData, { kind: 'marks' }>> = {})
   itemName: 'Quiz 1',
   score: 8,
   max: 10,
-  classAverage: 6.5,
   ...over,
 });
 const report = (over: Partial<Extract<StudentEmailData, { kind: 'report' }>> = {}): StudentEmailData => ({
@@ -79,7 +78,7 @@ describe('default wording', () => {
       [
         'Hi Ayesha Rahman,',
         'Your Quiz 1 marks for CSE220 section 1 are in.',
-        'Item: Quiz 1\nYour mark: 8 out of 10\nClass average: 6.5 out of 10',
+        'Item: Quiz 1\nYour mark: 8 out of 10',
         `See all your marks: ${LINK}`,
         'Dr. Example Faculty',
         'Sent from Course Portal.\n',
@@ -87,8 +86,9 @@ describe('default wording', () => {
     );
   });
 
-  it('marks shows the class average only when given and Not entered for a blank mark', () => {
-    expect(renderStudentEmail(marks({ classAverage: null })).text).not.toContain('Class average');
+  it('marks never shows the class average, and shows Not entered for a blank mark', () => {
+    expect(renderStudentEmail(marks()).text).not.toMatch(/average/i);
+    expect(renderStudentEmail(marks()).html).not.toMatch(/average/i);
     const blank = renderStudentEmail(marks({ score: null }));
     expect(blank.text).toContain('Your mark: Not entered');
     expect(blank.html).toContain('Not entered');
@@ -165,9 +165,9 @@ describe('placeholders', () => {
   });
 
   it('fills the marks placeholders', () => {
-    const t = custom('marks', 'x', '{item}: {mark} (max {max}, average {average})');
-    expect(renderStudentEmail(marks(), t).text).toContain('Quiz 1: 8 out of 10 (max 10, average 6.5 out of 10)');
-    expect(renderStudentEmail(marks({ score: null, classAverage: null }), t).text).toContain('Quiz 1: Not entered (max 10, average )');
+    const t = custom('marks', 'x', '{item}: {mark} (max {max})');
+    expect(renderStudentEmail(marks(), t).text).toContain('Quiz 1: 8 out of 10 (max 10)');
+    expect(renderStudentEmail(marks({ score: null }), t).text).toContain('Quiz 1: Not entered (max 10)');
   });
 
   it('fills the attendance placeholders', () => {
@@ -205,7 +205,7 @@ describe('placeholders', () => {
   });
 
   it('falls back to the default subject when the subject comes out empty', () => {
-    const content = renderStudentEmail(marks({ classAverage: null }), custom('marks', '{average}', 'Hello'));
+    const content = renderStudentEmail(marks(), custom('marks', '{details}', 'Hello'));
     expect(content.subject).toBe('CSE220 section 1: Quiz 1 marks');
   });
 });
@@ -220,9 +220,9 @@ describe('body layout', () => {
   });
 
   it('drops a paragraph that is empty after substitution, and a line that only held an empty placeholder', () => {
-    const t = custom('marks', 's', 'Hi {name}\n\n{average}\n\nAverage today: {average}\n{average}\nDone\n{details}\n{button}');
-    const content = renderStudentEmail(marks({ classAverage: null }), t);
-    expect(content.text.startsWith('Hi Ayesha Rahman\n\nAverage today: \nDone\n\nItem: Quiz 1')).toBe(true);
+    const t = custom('attendance', 's', 'Hi {name}\n\n{can_miss}\n\nMiss more: {can_miss}\n{can_miss}\nDone\n{button}');
+    const content = renderStudentEmail(attendance({ canStillMiss: null }), t);
+    expect(content.text.startsWith('Hi Ayesha Rahman\n\nMiss more: \nDone\n\n')).toBe(true);
     const empty = renderStudentEmail(attendance({ canStillMiss: null }));
     expect(empty.text).not.toMatch(/\n\n\n/);
   });

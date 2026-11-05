@@ -61,6 +61,7 @@ export type ComponentResult = {
   weight: number;
   score: number;
   possibleSoFar: number;
+  /** What this component's adjustments add to its score, after weighting (points are marks of the component). */
   adjustment: number;
   items: ItemResult[];
 };

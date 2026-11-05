@@ -51,6 +51,9 @@ describe('predict', () => {
     expect(half.components[1]?.score).toBe(5);
     const bumped = predict({ ...input, adjustments: [adj('plus', 3, { componentId: 'project' })], pcts: { quiz: 0, project: 1 } });
     expect(bumped.components[1]?.score).toBe(10);
+    // Points on a component without items count as they are, the same as in the real result.
+    const plus = predict({ ...input, adjustments: [adj('plus', 3, { componentId: 'project' })], pcts: { quiz: 0, project: 0.5 } });
+    expect(plus.components[1]?.score).toBe(8);
   });
 
   it('falls back to 0.7 for a missing pct and clamps out-of-range ones', () => {

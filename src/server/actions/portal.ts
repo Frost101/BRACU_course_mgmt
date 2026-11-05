@@ -21,7 +21,7 @@ import {
 } from '@/lib/validation/portal';
 import { courseAction } from '@/server/action-kit';
 import { computeBundle, loadCourseBundle, type CourseBundle } from '@/server/queries/course-bundle';
-import { buildStudentView, MIN_MARKS_FOR_AVERAGE } from '@/server/queries/student-view';
+import { buildStudentView } from '@/server/queries/student-view';
 import { assertCourseRefs } from '@/server/scope';
 import { saveCourseSettingsSection } from '@/server/services/course-settings';
 import { loadEmailTemplates } from '@/server/services/email-templates';
@@ -205,10 +205,6 @@ export const sendMarksBatch = courseAction(
     if (!item) return fail(NOT_FOUND);
     if (!item.published) return fail('Publish this item before emailing marks.');
 
-    const { grades } = computeBundle(bundle, 'staff');
-    const stat = grades.itemStats[item.id];
-    const classAverage =
-      bundle.settings.portal.showClassAverage && stat !== undefined && stat.count >= MIN_MARKS_FOR_AVERAGE ? stat.avg : null;
     const scores = new Map(bundle.marks.filter((m) => m.itemId === item.id).map((m) => [m.enrollmentId, m.score]));
     const course = courseInfoOf(bundle.course);
     const templates = await loadEmailTemplates();
@@ -224,7 +220,6 @@ export const sendMarksBatch = courseAction(
           itemName: item.name,
           score: scores.get(recipient.enrollmentId) ?? null,
           max: item.maxMarks,
-          classAverage,
           link,
         },
         templates,

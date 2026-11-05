@@ -168,7 +168,7 @@ describe('portal actions', () => {
     expect(row?.p).toBe(true);
   });
 
-  it('sendMarksBatch emails marks, hides the class average under 5 marks and skips students without an email', async () => {
+  it('sendMarksBatch emails marks without the class average and skips students without an email', async () => {
     const { course, roster, itemId, hiddenItemId, foreign } = await setup();
     const ids = roster.map((r) => r.id);
     await enterMarks(itemId, ids.slice(0, 4));
@@ -191,13 +191,14 @@ describe('portal actions', () => {
     expect(fourth?.text).toContain('https://portal.example.test/me/');
     expect(fourth?.to).toMatch(/^s4\./);
 
-    // A fifth mark in the class (the student has no email) unlocks the average and 'Not entered' stays for blanks.
+    // Even with enough marks for an average and the portal showing averages, the email never includes it.
     vi.mocked(sendMany).mockClear();
     const fifth = roster[4];
     if (!fifth) throw new Error('missing');
     await enterMarks(itemId, [fifth.id]);
     await sendMarksBatch({ courseId: course.id, itemId, enrollmentIds: ids.slice(0, 1) });
-    expect(sentMessages()[0]?.text).toContain('Class average');
+    expect(sentMessages()[0]?.text).not.toMatch(/average/i);
+    expect(sentMessages()[0]?.html).not.toMatch(/average/i);
 
     // Unpublished items and foreign ids are refused.
     expect(await sendMarksBatch({ courseId: course.id, itemId: hiddenItemId, enrollmentIds: ids.slice(0, 1) })).toEqual({ ok: false, error: 'Publish this item before emailing marks.' });

@@ -12,7 +12,7 @@ export type AdjustmentRow = {
   /** 'Course total' or the component name. */
   targetLabel: string;
   points: number;
-  /** The change that actually applies after the component cap, only when it differs from points. */
+  /** The change the entry makes to the component score (weighted, after the cap and decimals), only when it differs from points. */
   applied: number | null;
   reason: string;
   visible: boolean;
