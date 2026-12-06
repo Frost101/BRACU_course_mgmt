@@ -13,6 +13,8 @@ export type ItemRowData = {
   markCount: number;
   /** Active students with no mark on this regular item (0 for bonus items). */
   missingCount: number;
+  /** Lowest, average and highest of the marks entered by active students, null when there are none. */
+  stats: { min: number; avg: number; max: number } | null;
 };
 
 export type ComponentCardData = {

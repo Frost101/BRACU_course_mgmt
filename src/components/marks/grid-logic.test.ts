@@ -155,11 +155,11 @@ describe('columnAverages and missingCount', () => {
   const marks = { a: { q1: 10, q2: 5 }, b: { q1: 20 }, c: { q1: 0 } };
   it('averages entered marks of the given students only', () => {
     const stats = columnAverages(['q1', 'q2'], ['a', 'b'], marks);
-    expect(stats.q1).toEqual({ avg: 15, count: 2 });
-    expect(stats.q2).toEqual({ avg: 5, count: 1 });
+    expect(stats.q1).toEqual({ avg: 15, min: 10, max: 20, count: 2 });
+    expect(stats.q2).toEqual({ avg: 5, min: 5, max: 5, count: 1 });
   });
   it('gives null for an empty column', () => {
-    expect(columnAverages(['q3'], ['a'], marks).q3).toEqual({ avg: null, count: 0 });
+    expect(columnAverages(['q3'], ['a'], marks).q3).toEqual({ avg: null, min: null, max: null, count: 0 });
   });
   it('counts students without a mark, zero is a mark', () => {
     expect(missingCount('q1', ['a', 'b', 'c', 'd'], marks)).toBe(1);

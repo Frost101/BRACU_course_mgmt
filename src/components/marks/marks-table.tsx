@@ -204,29 +204,40 @@ export const GridRow = memo(RowImpl);
 type FooterProps = {
   items: GridItem[];
   averages: Readonly<Record<string, ColumnStat>>;
-  scoreAverage: number | null;
+  scoreStat: { avg: number | null; min: number | null; max: number | null };
   activeCount: number;
 };
 
 const footCell = 'sticky bottom-0 z-20 border-t border-line-strong bg-canvas-subtle px-3 py-2 align-top';
 
-export function GridFoot({ items, averages, scoreAverage, activeCount }: FooterProps) {
+function StatLines({ avg, min, max }: { avg: number | null; min: number | null; max: number | null }) {
+  if (avg === null) return <div className="tnum text-sm font-semibold text-fg-faint">-</div>;
+  return (
+    <>
+      <div className="tnum text-sm font-semibold text-fg">{fmt(avg)}</div>
+      <div className="tnum text-[11px] whitespace-nowrap text-fg-muted">
+        {fmt(min ?? 0)} to {fmt(max ?? 0)}
+      </div>
+    </>
+  );
+}
+
+export function GridFoot({ items, averages, scoreStat, activeCount }: FooterProps) {
   return (
     <tfoot>
       <tr>
         <td className={cn(footCell, 'z-30 hidden sm:table-cell sm:left-0')} />
         <td className={cn(footCell, 'z-30 hidden sm:table-cell sm:left-10')} />
         <td className={cn(footCell, 'z-30 left-0 sm:left-[144px] sm:border-r sm:border-line')}>
-          <div className="text-[13px] font-semibold text-fg">Class average</div>
-          <div className="hidden text-[11px] text-fg-muted sm:block">Entered marks, active students</div>
+          <div className="text-[13px] font-semibold text-fg">Average</div>
+          <div className="text-[11px] text-fg-muted">Lowest to highest</div>
+          <div className="hidden text-[11px] text-fg-muted sm:block">Entered, active students</div>
         </td>
         {items.map((item) => {
           const stat = averages[item.id];
           return (
             <td key={item.id} className={cn(footCell, 'text-right')}>
-              <div className="tnum text-sm font-semibold text-fg">
-                {stat?.avg === null || stat === undefined ? <span className="text-fg-faint">-</span> : fmt(stat.avg)}
-              </div>
+              <StatLines avg={stat?.avg ?? null} min={stat?.min ?? null} max={stat?.max ?? null} />
               <div className="tnum text-[11px] text-fg-muted">
                 {stat?.count ?? 0} of {activeCount}
               </div>
@@ -234,9 +245,7 @@ export function GridFoot({ items, averages, scoreAverage, activeCount }: FooterP
           );
         })}
         <td className={cn(footCell, 'text-right')}>
-          <div className="tnum text-sm font-semibold text-fg">
-            {scoreAverage === null ? <span className="text-fg-faint">-</span> : fmt(scoreAverage)}
-          </div>
+          <StatLines avg={scoreStat.avg} min={scoreStat.min} max={scoreStat.max} />
           <div className="text-[11px] text-fg-muted">All active</div>
         </td>
       </tr>

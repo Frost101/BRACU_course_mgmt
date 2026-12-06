@@ -2,6 +2,7 @@ import 'server-only';
 import type { StudentAttendance } from '@/lib/attendance';
 import {
   defaultPredictorPcts,
+  summarizeBonus,
   type Aggregation,
   type GAdjustment,
   type GComponent,
@@ -79,6 +80,8 @@ export type StudentView = {
   grade?: { total: number; rounded: number; letter: string; finalLetter: string; gradePoints: number };
   /** Newest first. `date` is YYYY-MM-DD. */
   adjustments?: Array<{ points: number; reason: string; componentName: string | null; date: string }>;
+  /** Set with `adjustments` when there is at least one. `effect` is what the points add to the course total. */
+  bonus?: { points: number; effect: number; targets: Array<{ name: string; points: number; effect: number }> };
   predictor?: StudentPredictor;
 };
 
@@ -199,6 +202,24 @@ export function buildStudentView(
         componentName: a.componentId === null ? null : (componentNames.get(a.componentId) ?? null),
         date: a.date,
       }));
+    if (myAdjustments.length > 0) {
+      const summary = summarizeBonus({
+        components: bundle.components,
+        items: bundle.items,
+        marks: Object.fromEntries(myMarks),
+        adjustments: myAdjustments,
+        audience: 'student',
+      });
+      view.bonus = {
+        points: summary.points,
+        effect: summary.effect,
+        targets: summary.targets.map((t) => ({
+          name: t.componentId === null ? 'Course total' : (componentNames.get(t.componentId) ?? 'Course total'),
+          points: t.points,
+          effect: t.effect,
+        })),
+      };
+    }
   }
 
   if (portal.showPredictor) {

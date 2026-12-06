@@ -1,5 +1,7 @@
 import { formatDateShort } from '@/lib/dates';
-import { clean, computeComponentScore, roundHalfUp } from '@/lib/grading';
+import { fmtSigned } from '@/lib/format';
+import { compareStudentCodes } from '@/lib/students';
+import { clean, computeComponentScore, roundHalfUp, summarizeBonus } from '@/lib/grading';
 import type { GAdjustment, GComponent, GItem, GMark, MarkMap } from '@/lib/grading';
 
 export type AdjustmentRow = {
@@ -92,4 +94,51 @@ export function buildAdjustmentRows(input: AdjustmentRowsInput): AdjustmentRow[]
     });
   }
   return rows.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+}
+
+export type StudentBonusRow = {
+  enrollmentId: string;
+  studentCode: string;
+  name: string;
+  withdrawn: boolean;
+  entries: number;
+  points: number;
+  /** What all entries add to the course total, after weighting, caps and decimals. */
+  effect: number;
+  /** 'Quiz +2 (+0.5)', 'Course total +1'. */
+  breakdown: string[];
+};
+
+/** One row per student with at least one entry, in ID order. Hidden entries count too. */
+export function buildStudentBonusRows(input: AdjustmentRowsInput): StudentBonusRow[] {
+  const componentNames = new Map(input.components.map((component) => [component.id, component.name]));
+  const byEnrollment = new Map<string, GAdjustment[]>();
+  for (const adjustment of input.adjustments) {
+    const list = byEnrollment.get(adjustment.enrollmentId) ?? [];
+    list.push(adjustment);
+    byEnrollment.set(adjustment.enrollmentId, list);
+  }
+  const rows: StudentBonusRow[] = [];
+  for (const student of input.students) {
+    const adjustments = byEnrollment.get(student.enrollmentId);
+    if (!adjustments) continue;
+    const marks: MarkMap = {};
+    for (const mark of input.marks) if (mark.enrollmentId === student.enrollmentId) marks[mark.itemId] = mark.score;
+    const summary = summarizeBonus({ components: input.components, items: input.items, marks, adjustments, audience: 'staff' });
+    rows.push({
+      enrollmentId: student.enrollmentId,
+      studentCode: student.studentCode,
+      name: student.name,
+      withdrawn: student.status === 'withdrawn',
+      entries: adjustments.length,
+      points: summary.points,
+      effect: summary.effect,
+      breakdown: summary.targets.map((t) => {
+        const label = t.componentId === null ? TOTAL_LABEL : (componentNames.get(t.componentId) ?? TOTAL_LABEL);
+        const points = fmtSigned(t.points);
+        return Math.abs(t.points - t.effect) > EPSILON ? `${label} ${points} (${fmtSigned(t.effect)})` : `${label} ${points}`;
+      }),
+    });
+  }
+  return rows.sort((a, b) => compareStudentCodes(a.studentCode, b.studentCode));
 }

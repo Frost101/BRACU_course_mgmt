@@ -18,10 +18,11 @@ import { fmtSigned } from '@/lib/format';
 import { routes } from '@/lib/routes';
 import { deleteAdjustment, setAdjustmentVisible } from '@/server/actions/adjustments';
 import { EditAdjustmentDialog, type ComponentOption } from './adjustment-dialogs';
-import type { AdjustmentRow } from './rows';
+import type { AdjustmentRow, StudentBonusRow } from './rows';
 
 type SortKey = 'name' | 'target' | 'points' | 'date';
 type VisibilityFilter = 'all' | 'shown' | 'hidden';
+type Mode = 'entries' | 'students';
 
 const ACCESSORS: Readonly<Record<SortKey, (row: AdjustmentRow) => SortValue>> = {
   name: (row) => row.name,
@@ -35,24 +36,27 @@ const TOTAL = 'total';
 
 export function PointsText({ value, className }: { value: number; className?: string }) {
   return (
-    <span className={cn('tnum font-semibold', value > 0 ? 'text-accent-ink' : 'text-danger', className)}>{fmtSigned(value)}</span>
+    <span className={cn('tnum font-semibold', value > 0 ? 'text-accent-ink' : value < 0 ? 'text-danger' : 'text-fg-muted', className)}>{fmtSigned(value)}</span>
   );
 }
 
 export function AdjustmentsTable({
   courseId,
   rows,
+  students,
   components,
   canEdit,
   canAdd,
 }: {
   courseId: string;
   rows: AdjustmentRow[];
+  students: StudentBonusRow[];
   components: ComponentOption[];
   canEdit: boolean;
   canAdd: boolean;
 }) {
   const confirm = useConfirm();
+  const [mode, setMode] = useState<Mode>('entries');
   const [query, setQuery] = useState('');
   const [target, setTarget] = useState(ALL);
   const [visibility, setVisibility] = useState<VisibilityFilter>('all');
@@ -75,6 +79,13 @@ export function AdjustmentsTable({
         );
       }),
     [rows, target, visibility, needle],
+  );
+  const shownStudents = useMemo(
+    () =>
+      needle === ''
+        ? students
+        : students.filter((row) => row.name.toLowerCase().includes(needle) || row.studentCode.toLowerCase().includes(needle)),
+    [students, needle],
   );
   const { rows: sorted, sort, onSort } = useTableSort(visibleRows, ACCESSORS, { key: 'date', direction: 'desc' });
 
@@ -122,10 +133,21 @@ export function AdjustmentsTable({
         <SearchInput
           value={query}
           onChange={setQuery}
-          placeholder="Search name, ID or reason"
-          aria-label="Search entries"
+          placeholder={mode === 'entries' ? 'Search name, ID or reason' : 'Search name or ID'}
+          aria-label="Search"
           className="min-w-0 flex-1 basis-60 sm:max-w-sm"
         />
+        <SegmentedControl<Mode>
+          aria-label="View"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'entries', label: 'Entries' },
+            { value: 'students', label: 'By student' },
+          ]}
+        />
+        {mode === 'entries' ? (
+          <>
         <Select aria-label="Filter by target" value={target} onChange={(event) => setTarget(event.target.value)} className="w-full sm:w-52">
           <option value={ALL}>All targets</option>
           <option value={TOTAL}>Course total</option>
@@ -145,7 +167,58 @@ export function AdjustmentsTable({
             { value: 'hidden', label: 'Hidden' },
           ]}
         />
+          </>
+        ) : null}
       </div>
+
+      {mode === 'students' ? (
+        <>
+          <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+            <Table>
+              <THead>
+                <TR>
+                  <TH>Student</TH>
+                  <TH className="text-right">Points</TH>
+                  <TH className="text-right">On total</TH>
+                  <TH className="hidden sm:table-cell">Breakdown</TH>
+                  <TH className="hidden text-right md:table-cell">Entries</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {shownStudents.length === 0 ? (
+                  <TR>
+                    <TD colSpan={5} className="py-10 text-center text-fg-muted">
+                      No students match.
+                    </TD>
+                  </TR>
+                ) : (
+                  shownStudents.map((row) => (
+                    <TR key={row.enrollmentId} className={cn(row.withdrawn && '[&>td]:text-fg-muted')}>
+                      <TD className="min-w-44">
+                        <div className="font-medium">{row.name}</div>
+                        <div className="font-mono text-[13px] text-fg-muted">{row.studentCode}</div>
+                        <div className="mt-1 text-[13px] text-fg-muted sm:hidden">{row.breakdown.join(', ')}</div>
+                      </TD>
+                      <TD className="text-right">
+                        <PointsText value={row.points} />
+                      </TD>
+                      <TD className="text-right">
+                        <PointsText value={row.effect} />
+                      </TD>
+                      <TD className="hidden text-fg-muted sm:table-cell">{row.breakdown.join(', ')}</TD>
+                      <TD className="tnum hidden text-right text-fg-muted md:table-cell">{row.entries}</TD>
+                    </TR>
+                  ))
+                )}
+              </TBody>
+            </Table>
+          </div>
+          <p className="text-[13px] text-fg-muted">
+            {shownStudents.length} of {students.length} students. On total is what the points add after weighting. Hidden entries are included.
+          </p>
+        </>
+      ) : (
+        <>
 
       <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
         <Table>
@@ -214,6 +287,8 @@ export function AdjustmentsTable({
       <p className="text-[13px] text-fg-muted">
         Showing {sorted.length} of {rows.length}.
       </p>
+        </>
+      )}
 
       {editing ? (
         <EditAdjustmentDialog

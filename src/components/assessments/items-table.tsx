@@ -140,6 +140,11 @@ function ItemRow({ courseId, item, isFirst, isLast, readOnly, activeStudentCount
       <TD className="font-medium">
         <span className="md:whitespace-nowrap">{item.name}</span>
         {detail ? <span className="mt-0.5 block text-xs font-normal text-fg-muted md:hidden">{detail}</span> : null}
+        {item.stats ? (
+          <span className="tnum mt-0.5 block text-xs font-normal whitespace-nowrap text-fg-muted">
+            Low {fmt(item.stats.min)} · Avg {fmt(item.stats.avg)} · High {fmt(item.stats.max)}
+          </span>
+        ) : null}
       </TD>
       <TD className="tnum text-right">{fmt(item.maxMarks)}</TD>
       <TD className="hidden md:table-cell">

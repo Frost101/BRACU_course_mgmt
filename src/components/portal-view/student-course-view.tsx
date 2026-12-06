@@ -77,7 +77,7 @@ export function StudentCourseView({ view, headingAs = 'h1' }: { view: StudentVie
         <EmptyState icon={<ClipboardList />} title="No marks yet" description="Marks appear here when your teacher publishes them." />
       )}
 
-      {view.adjustments && view.adjustments.length > 0 ? <AdjustmentsCard adjustments={view.adjustments} /> : null}
+      {view.adjustments && view.adjustments.length > 0 ? <AdjustmentsCard adjustments={view.adjustments} bonus={view.bonus} /> : null}
 
       {showPredictor && view.predictor && flags.showPredictor ? (
         <PredictorCard

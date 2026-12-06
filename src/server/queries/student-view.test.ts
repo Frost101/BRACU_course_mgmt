@@ -316,6 +316,7 @@ describe('buildStudentView portal flags', () => {
     expect(view({ portal: { showAdjustments: false } }).adjustments).toBeUndefined();
     const v = view({ portal: { showAdjustments: true } });
     expect(v.adjustments).toEqual([{ points: 1, reason: 'Participation bonus visible', componentName: null, date: '2026-10-07' }]);
+    expect(v.bonus).toEqual({ points: 1, effect: 1, targets: [{ name: 'Course total', points: 1, effect: 1 }] });
   });
 
   it('lists adjustments newest date first', () => {

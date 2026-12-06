@@ -406,7 +406,7 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
       ),
     [items, activeIds, state.marks],
   );
-  const scoreAverage = useMemo(() => computeStat(activeIds.map((id) => scores[id] ?? 0)).avg, [activeIds, scores]);
+  const scoreStat = useMemo(() => computeStat(activeIds.map((id) => scores[id] ?? 0)), [activeIds, scores]);
   const invalid = errorCount(state.errors);
 
   const regularCount = items.filter((item) => item.kind === 'regular').length;
@@ -543,7 +543,7 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
               <GridFoot
                 items={items}
                 averages={averages}
-                scoreAverage={scoreAverage}
+                scoreStat={scoreStat}
                 activeCount={activeStudents.length}
               />
             </table>

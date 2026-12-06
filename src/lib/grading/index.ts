@@ -9,3 +9,5 @@ export type { CourseResultsInput } from './course';
 export { computeStat } from './stats';
 export { defaultPredictorPcts, predict, requiredForGrades } from './predict';
 export type { PredictInput, PredictPcts, RequiredForGrade } from './predict';
+export { summarizeBonus } from './bonus';
+export type { BonusSummary, BonusTarget } from './bonus';

@@ -124,9 +124,9 @@ export function planPaste(args: {
 
 export type MarksByStudent = Readonly<Record<string, Readonly<Record<string, number>>>>;
 
-export type ColumnStat = { avg: number | null; count: number };
+export type ColumnStat = { avg: number | null; min: number | null; max: number | null; count: number };
 
-/** Average over the marks that were entered by the given (active) students. Blanks are left out. */
+/** Average, lowest and highest over the marks that were entered by the given (active) students. Blanks are left out. */
 export function columnAverages(
   itemIds: readonly string[],
   enrollmentIds: readonly string[],
@@ -140,7 +140,7 @@ export function columnAverages(
       if (score !== undefined) values.push(score);
     }
     const stat = computeStat(values);
-    out[itemId] = { avg: stat.avg, count: stat.count };
+    out[itemId] = { avg: stat.avg, min: stat.min, max: stat.max, count: stat.count };
   }
   return out;
 }
