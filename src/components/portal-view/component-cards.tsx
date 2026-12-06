@@ -76,22 +76,43 @@ export function AdjustmentsCard({
   const effectOf = new Map((bonus?.targets ?? []).map((t) => [t.name, t]));
   return (
     <Card title={hasPenalty ? 'Bonus and penalties' : 'Bonus'}>
-      <div className="grid gap-5 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:gap-6">
+      <div className="grid gap-5 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:gap-6">
         {bonus ? (
           <div className="rounded-xl bg-accent-soft p-4">
-            <p className="text-xs font-medium text-accent-ink">Total</p>
-            <p className={`tnum mt-1 text-3xl leading-9 font-semibold ${bonus.effect < 0 ? 'text-danger' : 'text-accent-ink'}`}>
-              {fmtSigned(bonus.effect)}
-            </p>
-            <p className="text-[13px] leading-5 text-fg-muted">on your course total</p>
-            <ul className="mt-3 flex flex-col gap-1.5 border-t border-accent/20 pt-3">
-              {bonus.targets.map((t) => (
-                <li key={t.name} className="flex items-baseline justify-between gap-3 text-[13px] leading-5">
-                  <span className="min-w-0 text-fg">{t.name}</span>
-                  <span className="tnum shrink-0 font-semibold text-fg">{fmtSigned(t.effect)}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-xs font-medium text-accent-ink">Earned</p>
+                <p className={`tnum mt-1 text-3xl leading-9 font-semibold ${bonus.points < 0 ? 'text-danger' : 'text-accent-ink'}`}>
+                  {fmtSigned(bonus.points)}
+                </p>
+                <p className="text-[13px] leading-5 text-fg-muted">bonus marks</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-accent-ink">Course total</p>
+                <p className={`tnum mt-1 text-3xl leading-9 font-semibold ${bonus.effect < 0 ? 'text-danger' : 'text-accent-ink'}`}>
+                  {fmtSigned(bonus.effect)}
+                </p>
+                <p className="text-[13px] leading-5 text-fg-muted">after weighting</p>
+              </div>
+            </div>
+            <table className="mt-3 w-full border-t border-accent/20 text-[13px] leading-5">
+              <thead>
+                <tr className="text-fg-muted">
+                  <th className="pt-3 pb-1 text-left font-medium">Counted in</th>
+                  <th className="pt-3 pb-1 text-right font-medium">Earned</th>
+                  <th className="pt-3 pb-1 text-right font-medium">Course total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bonus.targets.map((t) => (
+                  <tr key={t.name}>
+                    <td className="py-0.5 pr-2 text-fg">{t.name}</td>
+                    <td className="tnum py-0.5 text-right text-fg">{fmtSigned(t.points)}</td>
+                    <td className="tnum py-0.5 text-right font-semibold text-fg">{fmtSigned(t.effect)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : null}
         <ul className="divide-y divide-line">
