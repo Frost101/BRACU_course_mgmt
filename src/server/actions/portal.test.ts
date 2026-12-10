@@ -22,8 +22,10 @@ import { applyRoster } from '@/server/services/roster';
 import {
   makeAdjustmentsVisible,
   publishItemForEmail,
+  publishItemsForEmail,
   savePortalSettings,
   sendAttendanceWarningBatch,
+  sendComponentMarksBatch,
   sendInvitesBatch,
   sendMarksBatch,
   sendReportBatch,
@@ -122,7 +124,7 @@ describe('portal actions', () => {
     await testDb.db.insert(components).values({ id: foreignComponent, courseId: other.id, name: 'Quiz', weight: 10, aggregation: 'sum', position: 1 });
     const foreignItem = newId();
     await testDb.db.insert(items).values({ id: foreignItem, courseId: other.id, componentId: foreignComponent, name: 'Foreign', maxMarks: 10, position: 1 });
-    return { owner, course, other, roster, foreign, itemId, hiddenItemId, foreignItem };
+    return { owner, course, other, roster, foreign, componentId, itemId, hiddenItemId, foreignComponent, foreignItem };
   }
 
   async function enterMarks(itemId: string, ids: string[]) {
@@ -203,6 +205,42 @@ describe('portal actions', () => {
     // Unpublished items and foreign ids are refused.
     expect(await sendMarksBatch({ courseId: course.id, itemId: hiddenItemId, enrollmentIds: ids.slice(0, 1) })).toEqual({ ok: false, error: 'Publish this item before emailing marks.' });
     expect(await sendMarksBatch({ courseId: course.id, itemId, enrollmentIds: [foreign.id] })).toEqual({ ok: false, error: 'Not found.' });
+  });
+
+  it('publishItemsForEmail publishes items of this course and refuses a foreign one', async () => {
+    const { course, itemId, hiddenItemId, foreignItem } = await setup();
+    expect(await publishItemsForEmail({ courseId: course.id, itemIds: [hiddenItemId, foreignItem] })).toEqual({ ok: false, error: 'Not found.' });
+    const [before] = await testDb.db.select({ p: items.published }).from(items).where(eq(items.id, hiddenItemId));
+    expect(before?.p).toBe(false);
+    expect(await publishItemsForEmail({ courseId: course.id, itemIds: [hiddenItemId, itemId, hiddenItemId] })).toEqual({ ok: true, data: { published: 2 } });
+    const [after] = await testDb.db.select({ p: items.published }).from(items).where(eq(items.id, hiddenItemId));
+    expect(after?.p).toBe(true);
+  });
+
+  it('sendComponentMarksBatch emails the published items, the total and the weighted score', async () => {
+    const { course, roster, componentId, itemId, hiddenItemId, foreignComponent, foreign } = await setup();
+    const ids = roster.map((r) => r.id);
+    await enterMarks(itemId, ids.slice(0, 4));
+    await enterMarks(hiddenItemId, ids.slice(0, 1));
+
+    const result = await sendComponentMarksBatch({ courseId: course.id, componentId, enrollmentIds: ids.slice(0, 2) });
+    expect(result.ok).toBe(true);
+    const first = sentMessages().find((m) => m.text.includes('Hi Student 1'));
+    expect(first?.subject).toContain('Quiz marks');
+    // Quiz 1 is out of 10 and the unpublished quiz adds 10 more, so 6 marks are 6 of 20 and weigh 3 of 10.
+    expect(first?.text).toContain('Item | Mark\nQuiz 1 | 6 out of 10\n\nTotal: 6 out of 20\nWeighted: 3 out of 10');
+    expect(first?.text).not.toContain('Secret quiz');
+    expect(first?.text).not.toMatch(/average/i);
+
+    const finalId = newId();
+    await testDb.db.insert(components).values({ id: finalId, courseId: course.id, name: 'Final', weight: 40, aggregation: 'sum', position: 2 });
+    await testDb.db.insert(items).values({ id: newId(), courseId: course.id, componentId: finalId, name: 'Final Q1', maxMarks: 20, published: false, position: 3 });
+    expect(await sendComponentMarksBatch({ courseId: course.id, componentId: finalId, enrollmentIds: ids.slice(0, 1) })).toEqual({
+      ok: false,
+      error: 'Publish an item of Final before emailing its marks.',
+    });
+    expect(await sendComponentMarksBatch({ courseId: course.id, componentId: foreignComponent, enrollmentIds: ids.slice(0, 1) })).toEqual({ ok: false, error: 'Not found.' });
+    expect(await sendComponentMarksBatch({ courseId: course.id, componentId, enrollmentIds: [foreign.id] })).toEqual({ ok: false, error: 'Not found.' });
   });
 
   it('marks a blank mark as Not entered and skips withdrawn students', async () => {

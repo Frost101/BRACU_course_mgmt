@@ -10,11 +10,16 @@ export type PortalStudent = {
 export type EmailItemOption = {
   id: string;
   name: string;
+  componentId: string;
   componentName: string;
+  kind: 'regular' | 'bonus';
   published: boolean;
   /** Enrollment ids of active students with a mark for this item. */
   markedIds: string[];
 };
+
+/** A component that has items, in course order. */
+export type EmailComponentOption = { id: string; name: string };
 
 export type WarningStudent = {
   enrollmentId: string;

@@ -15,7 +15,23 @@ export function sampleDataFor(kind: TemplateKind, teacher: string, link: string)
     case 'credentials':
       return { ...common, kind, email: 'ayesha@example.test', password: 'kqmtv-48253' };
     case 'marks':
-      return { ...common, kind, itemName: 'Quiz 1', score: 8, max: 10 };
+      return {
+        ...common,
+        kind,
+        itemName: 'Midterm',
+        score: 25,
+        max: 30,
+        breakdown: {
+          items: [
+            { item: 'Q1', score: 10, max: 12 },
+            { item: 'Q2', score: 8, max: 10 },
+            { item: 'Q3', score: 7, max: 8 },
+          ],
+          points: 0,
+          total: { label: 'Total', score: 25, max: 30 },
+          weighted: { score: 20.83, max: 25 },
+        },
+      };
     case 'report':
       return {
         ...common,

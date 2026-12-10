@@ -45,6 +45,7 @@ describe('routes', () => {
     expect(routes.marks('c1', 'k1')).toBe('/courses/c1/marks?component=k1');
     expect(routes.portal('c1')).toBe('/courses/c1/portal');
     expect(routes.portal('c1', 'i1')).toBe('/courses/c1/portal?emailItem=i1');
+    expect(routes.portalComponentEmail('c1', 'm1')).toBe('/courses/c1/portal?emailComponent=m1');
   });
 
   it('builds print views', () => {

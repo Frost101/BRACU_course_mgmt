@@ -5,14 +5,17 @@ import { audit, auditStmt } from '@/lib/audit';
 import { getDb } from '@/lib/db';
 import { adjustments, enrollments, items, students } from '@/lib/db/schema';
 import { runBatch } from '@/lib/db/writes';
+import { componentMarksEmail } from '@/lib/email-templates/component-marks';
 import { renderStudentEmail, type CourseInfo } from '@/lib/email-templates/render';
 import { getEnv } from '@/lib/env';
 import { fail, ok } from '@/lib/result';
 import {
   makeAdjustmentsVisibleSchema,
   publishItemForEmailSchema,
+  publishItemsForEmailSchema,
   savePortalSettingsSchema,
   sendAttendanceWarningBatchSchema,
+  sendComponentMarksBatchSchema,
   sendInvitesBatchSchema,
   sendMarksBatchSchema,
   sendReportBatchSchema,
@@ -114,6 +117,33 @@ export const publishItemForEmail = courseAction('manage', publishItemForEmailSch
     }),
   ]);
   return ok({ published: true });
+});
+
+export const publishItemsForEmail = courseAction('manage', publishItemsForEmailSchema, async ({ input, staff }) => {
+  const ids = [...new Set(input.itemIds)];
+  if (!(await assertCourseRefs(input.courseId, { itemIds: ids }))) return fail(NOT_FOUND);
+  const db = getDb();
+  const rows = await db
+    .select({ name: items.name })
+    .from(items)
+    .where(and(eq(items.courseId, input.courseId), inArray(items.id, ids)));
+  if (rows.length !== ids.length) return fail(NOT_FOUND);
+  await runBatch(db, [
+    db
+      .update(items)
+      .set({ published: true })
+      .where(and(eq(items.courseId, input.courseId), inArray(items.id, ids))),
+    ...rows.map((row) =>
+      auditStmt(db, {
+        courseId: input.courseId,
+        actorType: 'staff',
+        actorId: staff.id,
+        action: 'item.publish',
+        summary: JSON.stringify({ item: row.name, via: 'email' }),
+      }),
+    ),
+  ]);
+  return ok({ published: rows.length });
 });
 
 export const sendInvitesBatch = courseAction(
@@ -231,6 +261,57 @@ export const sendMarksBatch = courseAction(
       actorId: staff.id,
       action: 'portal.marks_email',
       summary: JSON.stringify({ item: item.name, requested: input.enrollmentIds.length, ...countRows(results) }),
+    });
+    return ok<SendBatchData>({ results });
+  },
+  { revalidate: false },
+);
+
+export const sendComponentMarksBatch = courseAction(
+  'manage',
+  sendComponentMarksBatchSchema,
+  async ({ input, staff }) => {
+    if (!(await assertCourseRefs(input.courseId, { enrollmentIds: input.enrollmentIds, componentIds: [input.componentId] }))) {
+      return fail(NOT_FOUND);
+    }
+    const blocker = sendingBlocker();
+    const link = portalLink(input.courseId);
+    if (blocker !== null || link === null) return fail(blocker ?? 'Email links are not set up. Set APP_URL.');
+
+    const bundle = await loadCourseBundle(input.courseId);
+    const component = bundle.components.find((c) => c.id === input.componentId);
+    if (!component) return fail(NOT_FOUND);
+    if (!bundle.items.some((i) => i.componentId === component.id && i.published)) {
+      return fail(`Publish an item of ${component.name} before emailing its marks.`);
+    }
+    const course = courseInfoOf(bundle.course);
+    const templates = await loadEmailTemplates();
+    const institutionName = getEnv().institutionName;
+
+    const results = await deliver(input.courseId, 'marks', input.enrollmentIds, recipientsOf(bundle), (recipient) => {
+      // The same published items and numbers the student sees in the portal.
+      const view = buildStudentView(bundle, recipient.enrollmentId, { institutionName });
+      const part = view?.components.find((c) => c.id === component.id);
+      if (!part) return 'Not found.';
+      return renderStudentEmail(
+        {
+          kind: 'marks',
+          name: recipient.name,
+          studentCode: recipient.studentCode,
+          course,
+          facultyName: bundle.course.facultyName,
+          ...componentMarksEmail(part),
+          link,
+        },
+        templates,
+      );
+    });
+    await audit({
+      courseId: input.courseId,
+      actorType: 'staff',
+      actorId: staff.id,
+      action: 'portal.marks_email',
+      summary: JSON.stringify({ component: component.name, requested: input.enrollmentIds.length, ...countRows(results) }),
     });
     return ok<SendBatchData>({ results });
   },

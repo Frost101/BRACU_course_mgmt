@@ -1,7 +1,7 @@
 // Client-safe and pure: no env, no db. One render function serves both sending and the editor
 // preview, so the preview is exactly what students get.
 import { layout, type Block, type EmailContent } from '@/lib/email/templates';
-import { fmt } from '@/lib/format';
+import { fmt, fmtSigned } from '@/lib/format';
 import {
   BLOCK_NAMES,
   BUTTON_LABELS,
@@ -26,11 +26,22 @@ type Common = {
   link: string;
 };
 
+/** A whole component in the marks email: one row per item, then the totals. */
+export type MarksBreakdown = {
+  items: Array<{ item: string; score: number | null; max: number }>;
+  /** Bonus or penalty points inside the total, 0 for none. */
+  points: number;
+  /** Marks before weighting. Null when the component has no regular items. */
+  total: { label: string; score: number; max: number } | null;
+  /** The weighted score. Null when it would repeat the total. */
+  weighted: { score: number; max: number } | null;
+};
+
 export type AttendanceRemark = { percent: number | null; remark: string | null; attended: number | null; held: number | null };
 
 export type StudentEmailData =
   | (Common & { kind: 'credentials'; email: string | null; password: string })
-  | (Common & { kind: 'marks'; itemName: string; score: number | null; max: number })
+  | (Common & { kind: 'marks'; itemName: string; score: number | null; max: number; breakdown?: MarksBreakdown })
   | (Common & {
       kind: 'report';
       attendance: AttendanceRemark | null;
@@ -45,6 +56,23 @@ export function courseLabelOf(course: { code: string; section: string }): string
 
 function markText(score: number | null, max: number): string {
   return score === null ? 'Not entered' : `${fmt(score)} out of ${fmt(max)}`;
+}
+
+function outOfText(score: number, max: number): string {
+  return `${fmt(score)} out of ${fmt(max)}`;
+}
+
+function breakdownBlocks(breakdown: MarksBreakdown): Block[] {
+  const blocks: Block[] = [];
+  if (breakdown.items.length > 0) {
+    blocks.push({ kind: 'table', head: ['Item', 'Mark'], rows: breakdown.items.map((m) => [m.item, markText(m.score, m.max)]) });
+  }
+  const rows: Array<{ label: string; value: string }> = [];
+  if (Math.abs(breakdown.points) >= 0.005) rows.push({ label: breakdown.points > 0 ? 'Bonus' : 'Penalty', value: fmtSigned(breakdown.points) });
+  if (breakdown.total) rows.push({ label: breakdown.total.label, value: outOfText(breakdown.total.score, breakdown.total.max) });
+  if (breakdown.weighted) rows.push({ label: 'Weighted', value: outOfText(breakdown.weighted.score, breakdown.weighted.max) });
+  if (rows.length > 0) blocks.push({ kind: 'lines', rows });
+  return blocks;
 }
 
 function canMissText(canStillMiss: number | null): string {
@@ -90,6 +118,7 @@ function detailsOf(data: StudentEmailData): Block[] {
       ];
     }
     case 'marks': {
+      if (data.breakdown !== undefined) return breakdownBlocks(data.breakdown);
       const rows = [
         { label: 'Item', value: data.itemName },
         { label: 'Your mark', value: markText(data.score, data.max) },

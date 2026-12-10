@@ -86,6 +86,38 @@ describe('default wording', () => {
     );
   });
 
+  it('marks for a whole component lists the items, then the total and the weighted score', () => {
+    const content = renderStudentEmail(
+      marks({
+        itemName: 'Midterm',
+        score: 18,
+        max: 30,
+        breakdown: {
+          items: [
+            { item: 'Q1', score: 10, max: 12 },
+            { item: 'Q2', score: 8, max: 10 },
+            { item: 'Q3', score: null, max: 8 },
+          ],
+          points: 0,
+          total: { label: 'Total', score: 18, max: 30 },
+          weighted: { score: 15, max: 25 },
+        },
+      }),
+    );
+    expect(content.subject).toBe('CSE220 section 1: Midterm marks');
+    expect(content.text).toContain('Your Midterm marks for CSE220 section 1 are in.');
+    expect(content.text).toContain('Item | Mark\nQ1 | 10 out of 12\nQ2 | 8 out of 10\nQ3 | Not entered\n\nTotal: 18 out of 30\nWeighted: 15 out of 25');
+    expect(content.text).not.toContain('Your mark:');
+    expect(content.html).toContain('Weighted');
+  });
+
+  it('marks for a component shows bonus points and leaves out a missing weighted line', () => {
+    const breakdown = { items: [{ item: 'Quiz 1', score: 15, max: 20 }], points: 0.5, total: { label: 'Total (best 3)', score: 15.5, max: 60 }, weighted: null };
+    expect(renderStudentEmail(marks({ breakdown })).text).toContain('Bonus: +0.5\nTotal (best 3): 15.5 out of 60\n\n');
+    expect(renderStudentEmail(marks({ breakdown: { ...breakdown, points: -2 } })).text).toContain('Penalty: -2');
+    expect(renderStudentEmail(marks({ breakdown })).text).not.toContain('Weighted');
+  });
+
   it('marks never shows the class average, and shows Not entered for a blank mark', () => {
     expect(renderStudentEmail(marks()).text).not.toMatch(/average/i);
     expect(renderStudentEmail(marks()).html).not.toMatch(/average/i);

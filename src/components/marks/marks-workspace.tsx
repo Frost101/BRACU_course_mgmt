@@ -439,6 +439,12 @@ export function MarksWorkspace(props: MarksWorkspaceProps) {
               <Download aria-hidden="true" />
               Download CSV
             </a>
+            {canManage && !readOnly && items.length > 0 ? (
+              <Link href={routes.portalComponentEmail(courseId, component.id)} className={buttonClasses('secondary', 'sm')}>
+                <Mail aria-hidden="true" />
+                Email marks
+              </Link>
+            ) : null}
           </>
         }
       />

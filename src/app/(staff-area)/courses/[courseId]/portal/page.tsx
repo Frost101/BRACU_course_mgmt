@@ -5,7 +5,8 @@ import { InvitesCard } from '@/components/email/invites-card';
 import { MarksCard } from '@/components/email/marks-card';
 import { PortalSettingsCard } from '@/components/email/portal-settings-card';
 import { ReportCard } from '@/components/email/report-card';
-import type { EmailItemOption, PortalStudent, SendContext, WarningStudent } from '@/components/email/types';
+import { targetValue } from '@/components/email/marks-target';
+import type { EmailComponentOption, EmailItemOption, PortalStudent, SendContext, WarningStudent } from '@/components/email/types';
 import { WarningCard } from '@/components/email/warning-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { requireCourseAccess } from '@/lib/auth/guards';
@@ -36,6 +37,7 @@ export default async function PortalPage({
   const access = await requireCourseAccess(courseId, 'manage');
   const query = await searchParams;
   const emailItem = typeof query.emailItem === 'string' ? query.emailItem : null;
+  const emailComponent = typeof query.emailComponent === 'string' ? query.emailComponent : null;
 
   const bundle = await loadCourseBundle(courseId);
   const { attendance } = computeBundle(bundle, 'staff');
@@ -72,11 +74,21 @@ export default async function PortalPage({
   const itemOptions: EmailItemOption[] = bundle.items.map((item) => ({
     id: item.id,
     name: item.name,
+    componentId: item.componentId,
     componentName: componentNames.get(item.componentId) ?? 'Component',
+    kind: item.kind,
     published: item.published,
     markedIds: marked.get(item.id) ?? [],
   }));
-  const initialItemId = emailItem !== null && itemOptions.some((i) => i.id === emailItem) ? emailItem : null;
+  const componentOptions: EmailComponentOption[] = bundle.components
+    .filter((c) => itemOptions.some((i) => i.componentId === c.id))
+    .map((c) => ({ id: c.id, name: c.name }));
+  const initialTarget =
+    emailComponent !== null && componentOptions.some((c) => c.id === emailComponent)
+      ? targetValue('component', emailComponent)
+      : emailItem !== null && itemOptions.some((i) => i.id === emailItem)
+        ? targetValue('item', emailItem)
+        : null;
 
   const warnings: WarningStudent[] = active
     .flatMap((s) => {
@@ -135,7 +147,7 @@ export default async function PortalPage({
         </Link>
       </p>
       <InvitesCard ctx={ctx} students={students} />
-      <MarksCard ctx={ctx} items={itemOptions} students={students} initialItemId={initialItemId} />
+      <MarksCard ctx={ctx} components={componentOptions} items={itemOptions} students={students} initialTarget={initialTarget} />
       <ReportCard ctx={ctx} students={students} />
       <WarningCard ctx={ctx} students={warnings} threshold={bundle.settings.attendance.threshold} />
       <EmailLogCard entries={log} />

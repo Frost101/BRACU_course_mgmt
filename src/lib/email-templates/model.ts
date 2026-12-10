@@ -14,7 +14,7 @@ export const KIND_LABELS: Record<TemplateKind, string> = {
 
 export const KIND_DESCRIPTIONS: Record<TemplateKind, string> = {
   credentials: 'Sent with a new password. Holds the student ID, email and password.',
-  marks: 'Sent for one assessment item, with the student mark.',
+  marks: 'Sent for one item, or for a whole component with its total and weighted score.',
   report: 'Attendance and every published mark for one student.',
   attendance: 'Sent to students who are below the attendance limit.',
 };
@@ -100,9 +100,9 @@ const COMMON_PLACEHOLDERS: PlaceholderInfo[] = [
 const KIND_PLACEHOLDERS: Record<TemplateKind, PlaceholderInfo[]> = {
   credentials: [],
   marks: [
-    { name: 'item', description: 'Assessment item name', block: false },
-    { name: 'mark', description: 'The mark, for example 8 out of 10, or Not entered', block: false },
-    { name: 'max', description: 'Maximum marks for the item', block: false },
+    { name: 'item', description: 'Item or component name', block: false },
+    { name: 'mark', description: 'The mark, for example 8 out of 10, or Not entered. For a component, its total', block: false },
+    { name: 'max', description: 'Maximum marks for the item or component', block: false },
   ],
   report: [],
   attendance: [
@@ -114,7 +114,7 @@ const KIND_PLACEHOLDERS: Record<TemplateKind, PlaceholderInfo[]> = {
 
 const DETAILS_DESCRIPTIONS: Record<TemplateKind, string> = {
   credentials: 'Login block: student ID, email and the password box',
-  marks: 'Rows with the item and the mark',
+  marks: 'The mark, or for a component every item mark, the total and the weighted score',
   report: 'Attendance rows and the table of marks',
   attendance: 'Rows with attendance and the required percent',
 };

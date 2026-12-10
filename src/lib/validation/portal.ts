@@ -28,6 +28,8 @@ export const makeAdjustmentsVisibleSchema = z.object({
 });
 
 export const publishItemForEmailSchema = z.object({ courseId, itemId: idText });
+/** Publishes several items at once, for emailing a whole component. */
+export const publishItemsForEmailSchema = z.object({ courseId, itemIds: z.array(idText).min(1).max(200) });
 
 export const sendInvitesBatchSchema = z.object({
   courseId,
@@ -37,6 +39,8 @@ export const sendInvitesBatchSchema = z.object({
 });
 
 export const sendMarksBatchSchema = z.object({ courseId, itemId: idText, enrollmentIds: recipients });
+/** Every published item of one component, with the total and the weighted score. */
+export const sendComponentMarksBatchSchema = z.object({ courseId, componentId: idText, enrollmentIds: recipients });
 export const sendReportBatchSchema = z.object({ courseId, enrollmentIds: recipients });
 export const sendAttendanceWarningBatchSchema = z.object({ courseId, enrollmentIds: recipients });
 

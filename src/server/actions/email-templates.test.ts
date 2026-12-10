@@ -179,9 +179,10 @@ describe('email template actions', () => {
     expect(mail.sendMail).toHaveBeenCalledTimes(1);
     const sent = mail.sendMail.mock.calls[0]?.[0];
     expect(sent?.to).toBe('owner@example.test');
-    expect(sent?.subject).toBe('[Test] Marks for Quiz 1');
+    expect(sent?.subject).toBe('[Test] Marks for Midterm');
     expect(String(sent?.text)).toContain('Hi Ayesha,');
-    expect(String(sent?.text)).toContain('You got 8 out of 10.');
+    expect(String(sent?.text)).toContain('You got 25 out of 30.');
+    expect(String(sent?.text)).toContain('Total: 25 out of 30\nWeighted: 20.83 out of 25');
     expect(String(sent?.text)).toContain('Dr. Owner Example');
     expect(String(sent?.html)).toContain('Draft banner');
     expect(String(sent?.text)).toContain('Sent from Course Portal.');

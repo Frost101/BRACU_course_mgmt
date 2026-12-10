@@ -54,6 +54,8 @@ export const routes = {
   grades: (courseId: string) => `${course(courseId)}/grades`,
   gradesSummary: (courseId: string) => `${course(courseId)}/grades/summary`,
   portal: (courseId: string, emailItemId?: string) => withQuery(`${course(courseId)}/portal`, { emailItem: emailItemId }),
+  /** The portal page with a whole component picked in the marks email. */
+  portalComponentEmail: (courseId: string, componentId: string) => withQuery(`${course(courseId)}/portal`, { emailComponent: componentId }),
   data: (courseId: string) => `${course(courseId)}/data`,
   courseSettings: (courseId: string) => `${course(courseId)}/settings`,
   accountSettings: () => '/settings',
