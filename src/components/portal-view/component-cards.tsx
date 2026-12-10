@@ -37,19 +37,43 @@ function ItemRow({ item, showCounted }: { item: ViewItem; showCounted: boolean }
   );
 }
 
+function pointsNote(points: number): string | null {
+  if (Math.abs(points) < 0.005) return null;
+  return points > 0 ? `with ${fmtSigned(points)} bonus` : `with ${fmt(points)} penalty`;
+}
+
+function Figure({ label, value, max, note }: { label?: string; value: number; max: number; note: string | null }) {
+  return (
+    <div className="text-right">
+      {label ? <p className="text-xs leading-4 font-medium text-fg-muted">{label}</p> : null}
+      <p className="tnum text-sm text-fg-muted">
+        <span className="text-lg font-semibold text-fg">{fmt(value)}</span> / {fmt(max)}
+      </p>
+      {note ? <p className="text-xs leading-4 text-fg-muted">{note}</p> : null}
+    </div>
+  );
+}
+
+/** Marks out of what the component is out of, next to the weighted score. One figure when the two are the same. */
+function ComponentScore({ component }: { component: ViewComponent }) {
+  const { raw } = component;
+  const note = raw ? pointsNote(raw.points) : null;
+  if (raw === null || Math.abs(raw.outOf - component.weight) < 0.005) {
+    return <Figure value={component.score} max={component.weight} note={note} />;
+  }
+  return (
+    <div className="flex items-start gap-5">
+      <Figure label="Marks" value={raw.earned} max={raw.outOf} note={note} />
+      <Figure label="Weighted" value={component.score} max={component.weight} note={null} />
+    </div>
+  );
+}
+
 export function ComponentCard({ component }: { component: ViewComponent }) {
   const rule = ruleText(component);
   const showCounted = component.aggregation === 'best_n';
   return (
-    <Card
-      title={component.name}
-      description={rule ?? undefined}
-      actions={
-        <p className="tnum text-sm text-fg-muted">
-          <span className="text-lg font-semibold text-fg">{fmt(component.score)}</span> / {fmt(component.weight)}
-        </p>
-      }
-    >
+    <Card title={component.name} description={rule ?? undefined} actions={<ComponentScore component={component} />}>
       <ProgressBar value={component.score} max={component.weight} tone="primary" label={`${component.name} score`} />
       <ul className="mt-2 divide-y divide-line">
         {component.items.map((item) => (

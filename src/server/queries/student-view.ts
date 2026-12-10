@@ -1,6 +1,7 @@
 import 'server-only';
 import type { StudentAttendance } from '@/lib/attendance';
 import {
+  computeComponentMarks,
   defaultPredictorPcts,
   summarizeBonus,
   type Aggregation,
@@ -35,6 +36,12 @@ export type StudentViewComponent = {
   bestN: number | null;
   score: number;
   possibleSoFar: number;
+  /**
+   * The component in its own marks before weighting (midterm questions out of 30 next to a weight of 25).
+   * `points` is the bonus or penalty inside `earned`, 0 when bonus and penalties are hidden from the portal.
+   * Null when the component has no regular items with marks to give.
+   */
+  raw: { earned: number; outOf: number; points: number } | null;
   items: StudentViewItem[];
 };
 
@@ -109,6 +116,7 @@ export function buildStudentView(
   const published = bundle.items.filter((i) => i.published);
   const myMarks = new Map(bundle.marks.filter((m) => m.enrollmentId === enrollmentId).map((m) => [m.itemId, m.score]));
   const myAdjustments = bundle.adjustments.filter((a) => a.enrollmentId === enrollmentId && a.visibleToStudent);
+  const myMarkMap = Object.fromEntries(myMarks);
 
   const components: StudentViewComponent[] = bundle.components.map((component) => {
     const computed = result.components.find((c) => c.componentId === component.id);
@@ -128,6 +136,13 @@ export function buildStudentView(
           classAverage: showAverage && stat ? stat.avg : null,
         };
       });
+    const raw = computeComponentMarks({
+      component,
+      items: bundle.items,
+      marks: myMarkMap,
+      adjustments: myAdjustments,
+      audience: 'student',
+    });
     return {
       id: component.id,
       name: component.name,
@@ -136,6 +151,7 @@ export function buildStudentView(
       bestN: component.bestN,
       score: computed?.score ?? 0,
       possibleSoFar: computed?.possibleSoFar ?? 0,
+      raw: raw === null ? null : { ...raw, points: portal.showAdjustments ? raw.points : 0 },
       items,
     };
   });
@@ -206,7 +222,7 @@ export function buildStudentView(
       const summary = summarizeBonus({
         components: bundle.components,
         items: bundle.items,
-        marks: Object.fromEntries(myMarks),
+        marks: myMarkMap,
         adjustments: myAdjustments,
         audience: 'student',
       });

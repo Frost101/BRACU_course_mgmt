@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeComponentScore } from './component';
+import { computeComponentMarks, computeComponentScore, type ComponentScoreInput } from './component';
 import { adj, comp, item } from './fixtures';
 
 describe('computeComponentScore: sum', () => {
@@ -244,5 +244,72 @@ describe('computeComponentScore: points on a component are marks of that compone
     const items = [1, 2, 3].map((n) => item(`q${n}`, 'quiz', 20, { position: n }));
     const r = computeComponentScore({ component, items, marks: { q1: 20, q2: 19, q3: 20 }, adjustments: [adj('b', 5, { componentId: 'quiz' })], audience: 'staff' });
     expect(r.score).toBe(15); // (59 + 5) / 4 = 16, capped
+  });
+});
+
+describe('computeComponentMarks', () => {
+  /** earned * weight / outOf must give the score whenever no cap or rounding applies. */
+  function expectWeightsTo(input: ComponentScoreInput) {
+    const marks = computeComponentMarks(input);
+    const score = computeComponentScore(input).score;
+    expect(marks).not.toBeNull();
+    if (marks === null) return;
+    expect((marks.earned * input.component.weight) / marks.outOf).toBeCloseTo(score, 6);
+  }
+
+  it('gives the midterm questions out of 30 next to the weight of 25', () => {
+    const component = comp('mid', { weight: 25 });
+    const items = [item('m1', 'mid', 12, { position: 0 }), item('m2', 'mid', 10, { position: 1 }), item('m3', 'mid', 8, { position: 2 })];
+    const input: ComponentScoreInput = { component, items, marks: { m1: 10, m2: 8, m3: 7 }, adjustments: [], audience: 'student' };
+    expect(computeComponentMarks(input)).toEqual({ earned: 25, outOf: 30, points: 0 });
+    expectWeightsTo(input);
+  });
+
+  it('adds bonus items to a sum and keeps the out of on the regular items', () => {
+    const component = comp('final', { weight: 40, capAtWeight: false });
+    const items = [item('f1', 'final', 20, { position: 0 }), item('f2', 'final', 25, { position: 1 }), item('grace', 'final', 2, { position: 2, kind: 'bonus' })];
+    const input: ComponentScoreInput = { component, items, marks: { f1: 15, f2: 20, grace: 2 }, adjustments: [], audience: 'student' };
+    expect(computeComponentMarks(input)).toEqual({ earned: 37, outOf: 45, points: 0 });
+    expectWeightsTo(input);
+  });
+
+  it('keeps the best N quizzes out of N times the max', () => {
+    const component = comp('quiz', { weight: 15, aggregation: 'best_n', bestN: 3 });
+    const items = [1, 2, 3, 4].map((n) => item(`q${n}`, 'quiz', 20, { position: n }));
+    const input: ComponentScoreInput = { component, items, marks: { q1: 18, q2: 16, q3: 12, q4: 19 }, adjustments: [], audience: 'student' };
+    expect(computeComponentMarks(input)).toEqual({ earned: 53, outOf: 60, points: 0 });
+    expectWeightsTo(input);
+  });
+
+  it('counts only published quizzes for a student and still divides by N', () => {
+    const component = comp('quiz', { weight: 15, aggregation: 'best_n', bestN: 3 });
+    const items = [1, 2, 3, 4].map((n) => item(`q${n}`, 'quiz', 20, { position: n, published: n <= 2 }));
+    const input: ComponentScoreInput = { component, items, marks: { q1: 18, q2: 16, q3: 20 }, adjustments: [], audience: 'student' };
+    expect(computeComponentMarks(input)).toEqual({ earned: 34, outOf: 60, points: 0 });
+    expectWeightsTo(input);
+  });
+
+  it('adds visible points as marks and leaves hidden ones out for students', () => {
+    const component = comp('quiz', { weight: 15, aggregation: 'best_n', bestN: 3 });
+    const items = [1, 2, 3, 4].map((n) => item(`q${n}`, 'quiz', 20, { position: n }));
+    const adjustments = [adj('a', 0.5, { componentId: 'quiz' }), adj('b', 3, { componentId: 'quiz', visibleToStudent: false }), adj('c', 1)];
+    const input: ComponentScoreInput = { component, items, marks: { q1: 18, q2: 16, q3: 12, q4: 19 }, adjustments, audience: 'student' };
+    expect(computeComponentMarks(input)).toEqual({ earned: 53.5, outOf: 60, points: 0.5 });
+    expectWeightsTo(input);
+    expect(computeComponentMarks({ ...input, audience: 'staff' })).toEqual({ earned: 56.5, outOf: 60, points: 3.5 });
+  });
+
+  it('turns an average with mixed max marks into the same share of the total', () => {
+    const component = comp('lab', { weight: 10, aggregation: 'average' });
+    const items = [item('l1', 'lab', 10, { position: 0 }), item('l2', 'lab', 20, { position: 1 })];
+    const input: ComponentScoreInput = { component, items, marks: { l1: 8, l2: 15 }, adjustments: [], audience: 'student' };
+    expect(computeComponentMarks(input)).toEqual({ earned: 23.25, outOf: 30, points: 0 }); // (0.8 + 0.75) * 15
+    expectWeightsTo(input);
+  });
+
+  it('is null without regular items', () => {
+    const component = comp('extra', { weight: 5 });
+    const items = [item('x', 'extra', 2, { kind: 'bonus' })];
+    expect(computeComponentMarks({ component, items, marks: { x: 2 }, adjustments: [], audience: 'student' })).toBeNull();
   });
 });

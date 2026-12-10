@@ -319,6 +319,22 @@ describe('buildStudentView portal flags', () => {
     expect(v.bonus).toEqual({ points: 1, effect: 1, targets: [{ name: 'Course total', points: 1, effect: 1 }] });
   });
 
+  it('gives each component its own marks before weighting, with visible points only', () => {
+    const v = view();
+    expect(v.components[0]?.raw).toEqual({ earned: 30, outOf: 60, points: 0 }); // best 3 of 12, 10, 8 out of 3 x 20
+    expect(v.components[1]?.raw).toEqual({ earned: 18, outOf: 30, points: 0 });
+
+    const base = { enrollmentId: ME, visibleToStudent: true, integrityCaseId: null, createdAt: 1_780_000_000_000, createdBy: 'staff-1', date: '2026-10-09' };
+    const bonus = { ...base, id: 'adj-quiz-bonus', componentId: 'comp-quiz', points: 1.5, reason: 'Quiz bonus' };
+    const shown = makeBundle({ portal: { showAdjustments: true } });
+    shown.adjustments.push(bonus);
+    expect(buildStudentView(shown, ME, { institutionName: INSTITUTION })?.components[0]?.raw).toEqual({ earned: 31.5, outOf: 60, points: 1.5 });
+
+    const quiet = makeBundle({ portal: { showAdjustments: false } });
+    quiet.adjustments.push(bonus);
+    expect(buildStudentView(quiet, ME, { institutionName: INSTITUTION })?.components[0]?.raw).toEqual({ earned: 31.5, outOf: 60, points: 0 });
+  });
+
   it('lists adjustments newest date first', () => {
     const bundle = makeBundle({ portal: { showAdjustments: true } });
     const base = { enrollmentId: ME, componentId: null, visibleToStudent: true, integrityCaseId: null, createdAt: 1_780_000_000_000, createdBy: 'staff-1' };

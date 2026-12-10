@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select } from '@/components/ui/select';
+import { StudentMultiSelect } from '@/components/ui/student-multi-select';
 import { useAction } from '@/components/ui/use-action';
 import { routes } from '@/lib/routes';
 import { publishItemForEmail, sendMarksBatch } from '@/server/actions/portal';
@@ -17,6 +19,8 @@ import { SkippedNote } from './skipped-note';
 import type { EmailItemOption, PortalStudent, SendContext } from './types';
 import { useBatchSend } from './use-batch-send';
 import { useSendGuard } from './use-send-guard';
+
+type Scope = 'all' | 'selected';
 
 export function MarksCard({
   ctx,
@@ -31,16 +35,23 @@ export function MarksCard({
 }) {
   const [itemId, setItemId] = useState<string>(initialItemId ?? items[0]?.id ?? '');
   const [publishedNow, setPublishedNow] = useState<ReadonlySet<string>>(new Set());
+  const [scope, setScope] = useState<Scope>('all');
+  const [selected, setSelected] = useState<string[]>([]);
   const publish = useAction(publishItemForEmail);
   const names = useMemo(() => new Map(students.map((s) => [s.enrollmentId, s.name])), [students]);
-  const plan = useMemo(() => planRecipients(students, 'all'), [students]);
+  const plan = useMemo(() => planRecipients(students, scope, new Set(selected)), [students, scope, selected]);
   const guard = useSendGuard(ctx.remaining);
   const sender = useBatchSend((ids) => sendMarksBatch({ courseId: ctx.courseId, itemId, enrollmentIds: ids }), names);
 
   const item = items.find((i) => i.id === itemId);
+  const marked = useMemo(() => new Set(item?.markedIds ?? []), [item]);
   const published = item !== undefined && (item.published || publishedNow.has(item.id));
-  const missing = item === undefined ? 0 : Math.max(students.length - item.entered, 0);
+  const missing = Math.max(students.length - marked.size, 0);
   const count = plan.recipients.length;
+  const withMark = plan.recipients.filter((id) => marked.has(id)).length;
+  const withoutMark = count - withMark;
+  const firstId = plan.recipients[0];
+  const who = count === 1 && firstId !== undefined ? (names.get(firstId) ?? '1 student') : plural(count, 'student');
 
   if (items.length === 0) {
     return (
@@ -67,8 +78,11 @@ export function MarksCard({
       plan.recipients,
       published
         ? {
-            title: `Email ${target.name} marks to ${plural(count, 'student')}?`,
-            body: `${plural(target.entered, 'student')} will see a mark. ${missing} will see Not entered.`,
+            title: `Email ${target.name} marks to ${who}?`,
+            body:
+              withoutMark === 0
+                ? `${plural(withMark, 'student')} will see a mark.`
+                : `${plural(withMark, 'student')} will see a mark. ${withoutMark} will see Not entered.`,
             confirmLabel: 'Send marks',
           }
         : {
@@ -99,11 +113,42 @@ export function MarksCard({
             ))}
           </Select>
         </Field>
-        {item ? (
+        <SegmentedControl<Scope>
+          aria-label="Who gets marks"
+          value={scope}
+          onChange={setScope}
+          options={[
+            { value: 'all', label: 'All active students' },
+            { value: 'selected', label: 'Selected students' },
+          ]}
+        />
+        {scope === 'selected' ? (
+          <StudentMultiSelect
+            options={students.map((s) => ({ id: s.enrollmentId, code: s.code, name: s.name }))}
+            value={selected}
+            onChange={setSelected}
+          />
+        ) : null}
+        {item && (scope === 'all' || count > 0) ? (
           <p className="text-sm text-fg-muted">
-            <span className="tnum font-medium text-fg">{item.entered}</span> of{' '}
-            <span className="tnum font-medium text-fg">{students.length}</span> active students have a mark.{' '}
-            <span className="tnum font-medium text-fg">{missing}</span> {missing === 1 ? 'does' : 'do'} not and will see Not entered.
+            {scope === 'all' ? (
+              <>
+                <span className="tnum font-medium text-fg">{marked.size}</span> of{' '}
+                <span className="tnum font-medium text-fg">{students.length}</span> active students have a mark.{' '}
+                <span className="tnum font-medium text-fg">{missing}</span> {missing === 1 ? 'does' : 'do'} not and will see Not entered.
+              </>
+            ) : (
+              <>
+                <span className="tnum font-medium text-fg">{withMark}</span> of <span className="tnum font-medium text-fg">{count}</span>{' '}
+                selected {count === 1 ? 'has' : 'have'} a mark.
+                {withoutMark > 0 ? (
+                  <>
+                    {' '}
+                    <span className="tnum font-medium text-fg">{withoutMark}</span> will see Not entered.
+                  </>
+                ) : null}
+              </>
+            )}
             {published ? '' : ' This item is unpublished. Sending publishes it first.'}
           </p>
         ) : null}

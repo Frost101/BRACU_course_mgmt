@@ -1,7 +1,7 @@
 export * from './types';
 export { applyTotalRounding, clean, floor2, letterFor, roundHalfUp, scaleRowFor, suffixFor } from './round';
-export { computeComponentScore } from './component';
-export type { ComponentScoreInput } from './component';
+export { computeComponentMarks, computeComponentScore } from './component';
+export type { ComponentMarks, ComponentScoreInput } from './component';
 export { computeStudentResult, finalLetterOf } from './student';
 export type { StudentResultInput } from './student';
 export { computeCourseResults } from './course';

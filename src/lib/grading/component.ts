@@ -123,6 +123,56 @@ export function isAdjustmentVisible(adjustment: GAdjustment, audience: Audience)
   return audience === 'staff' || adjustment.visibleToStudent;
 }
 
+function componentPoints(input: ComponentScoreInput): number {
+  return clean(
+    input.adjustments
+      .filter((a) => a.componentId === input.component.id && isAdjustmentVisible(a, input.audience))
+      .reduce((acc, a) => acc + a.points, 0),
+  );
+}
+
+export type ComponentMarks = {
+  /** Marks before weighting, adjustment points included. */
+  earned: number;
+  /** What the component is out of in its own marks (see componentOutOf). */
+  outOf: number;
+  /** The adjustment points inside `earned`. */
+  points: number;
+};
+
+/**
+ * The component in its own marks, before weighting: earned * weight / outOf is the score before the
+ * cap and rounding. Sum: the item marks, bonus items included. Average and best N: the counted
+ * ratios times the average max mark, which is the plain total of the counted marks when every item
+ * has the same max. Null when the component has no regular items with marks to give.
+ */
+export function computeComponentMarks(input: ComponentScoreInput): ComponentMarks | null {
+  const { component, marks, audience } = input;
+  const own = input.items.filter((i) => i.componentId === component.id);
+  const regular = own.filter((i) => i.kind === 'regular');
+  const outOf = componentOutOf(component, regular);
+  if (outOf <= 0) return null;
+  const visible = regular.filter((i) => isVisible(i, audience));
+  const averageMax = regular.reduce((acc, i) => acc + i.maxMarks, 0) / regular.length;
+  let base = 0;
+  switch (component.aggregation) {
+    case 'sum':
+      base = own.filter((i) => isVisible(i, audience)).reduce((acc, i) => acc + scoreOf(i, marks), 0);
+      break;
+    case 'average':
+      base = visible.reduce((acc, i) => acc + ratio(i, marks), 0) * averageMax;
+      break;
+    case 'best_n': {
+      const n = Math.max(1, component.bestN ?? regular.length);
+      const best = visible.map((i) => ratio(i, marks)).sort((a, b) => b - a).slice(0, n);
+      base = best.reduce((acc, r) => acc + r, 0) * averageMax;
+      break;
+    }
+  }
+  const points = componentPoints(input);
+  return { earned: clean(base + points), outOf: clean(outOf), points };
+}
+
 export function computeComponentScore(input: ComponentScoreInput): ComponentResult {
   const { component, marks, audience } = input;
   const own = input.items.filter((i) => i.componentId === component.id).sort(byPosition);
@@ -130,11 +180,7 @@ export function computeComponentScore(input: ComponentScoreInput): ComponentResu
 
   // Points on a component are marks of that component, so they are weighted like its items: +2 on
   // best 3 of 4 quizzes out of 20 (weight 15) adds 2 * 15 / 60 = 0.5. Without items they count as is.
-  const points = clean(
-    input.adjustments
-      .filter((a) => a.componentId === component.id && isAdjustmentVisible(a, audience))
-      .reduce((acc, a) => acc + a.points, 0),
-  );
+  const points = componentPoints(input);
   const outOf = componentOutOf(component, own.filter((i) => i.kind === 'regular'));
   const adjustment = outOf > 0 ? clean((points * component.weight) / outOf) : points;
 

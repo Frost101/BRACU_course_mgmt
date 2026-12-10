@@ -64,9 +64,9 @@ export default async function PortalPage({
   }));
 
   const activeIds = new Set(active.map((s) => s.enrollmentId));
-  const entered = new Map<string, number>();
+  const marked = new Map<string, string[]>();
   for (const mark of bundle.marks) {
-    if (activeIds.has(mark.enrollmentId)) entered.set(mark.itemId, (entered.get(mark.itemId) ?? 0) + 1);
+    if (activeIds.has(mark.enrollmentId)) marked.set(mark.itemId, [...(marked.get(mark.itemId) ?? []), mark.enrollmentId]);
   }
   const componentNames = new Map(bundle.components.map((c) => [c.id, c.name]));
   const itemOptions: EmailItemOption[] = bundle.items.map((item) => ({
@@ -74,7 +74,7 @@ export default async function PortalPage({
     name: item.name,
     componentName: componentNames.get(item.componentId) ?? 'Component',
     published: item.published,
-    entered: entered.get(item.id) ?? 0,
+    markedIds: marked.get(item.id) ?? [],
   }));
   const initialItemId = emailItem !== null && itemOptions.some((i) => i.id === emailItem) ? emailItem : null;
 

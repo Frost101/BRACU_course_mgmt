@@ -12,8 +12,8 @@ export type EmailItemOption = {
   name: string;
   componentName: string;
   published: boolean;
-  /** Active students with a mark for this item. */
-  entered: number;
+  /** Enrollment ids of active students with a mark for this item. */
+  markedIds: string[];
 };
 
 export type WarningStudent = {

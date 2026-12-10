@@ -79,7 +79,7 @@ describe('belowThresholdText', () => {
 
 type ViewComponent = StudentView['components'][number];
 function component(partial: Partial<ViewComponent>): ViewComponent {
-  return { id: 'c1', name: 'Quiz', weight: 15, aggregation: 'sum', bestN: null, score: 0, possibleSoFar: 0, items: [], ...partial };
+  return { id: 'c1', name: 'Quiz', weight: 15, aggregation: 'sum', bestN: null, score: 0, possibleSoFar: 0, raw: null, items: [], ...partial };
 }
 function regular(id: string): ViewComponent['items'][number] {
   return { id, name: id, maxMarks: 10, kind: 'regular', score: 5, counted: true, classAverage: null };
